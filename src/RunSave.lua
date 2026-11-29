@@ -1,11 +1,13 @@
 local Native = require('Native')
 local Locale = require('Locale')
 local Json = require('Json')
+local FsPath = require('FsPath')
 local RunSave = {}
 RunSave.__index = RunSave
-local active, serial = nil, 0
-local configNames = {'run', 'floors', 'enemy_pools', 'items', 'shop', 'economy'}
-local requestPrefix, completePrefix = 'PBZRogue.SaveRequest.', 'PBZRogue.SaveComplete.'
+local active, serial, lastNativeIndex = nil, 0, 0
+local configNames = {'run', 'floors', 'enemy_pools', 'items', 'shop', 'economy', 'assists'}
+local subsystemClass = '/Script/ProjectPBZ.PBZSaveLoadSubsystem'
+local manualSaveReason, nativeUserIndex = 4, 0
 
 local function command_line()
     return Native.name(Native.cdo('/Script/Engine.Default__KismetSystemLibrary'):GetCommandLine())
@@ -31,19 +33,18 @@ local function write_file(path, text)
     local closed, close_error = file:close()
     assert(ok and closed, message or close_error)
 end
-local function profile(run)
-    local command = command_line()
+local function profile(run, command)
+    command = command or command_line()
     local user, saves = option(command, 'UserDir'), option(command, 'SaveGamesDir')
     assert(user and saves, 'Independent native namespace is required')
-    user, saves = user:gsub('\\', '/'):gsub('/+$', ''), saves:gsub('\\', '/'):gsub('/+$', '')
-    local root = assert(os.getenv('LOCALAPPDATA')):gsub('\\', '/'):lower() .. '/pbzrogue/runs/'
-    assert(user:lower():sub(1, #root) == root and saves:lower() == user:lower() .. '/nativesavegames',
+    -- The engine spelling is UTF-8; checkpoints are read and written through the
+    -- matching ANSI profile so non-ASCII account names resolve to one directory.
+    assert(FsPath.lower(saves) == FsPath.lower(user) .. '/nativesavegames',
         'Checkpoint path is outside the isolated run namespace')
-    for segment in user:gmatch('[^/]+') do
-        assert(segment ~= '.' and segment ~= '..', 'Checkpoint profile must use a canonical path')
-    end
-    assert(run.profile and run.profile:lower() == user:lower(), 'Run profile disagrees with verified native namespace')
-    return user
+    local verified = FsPath.profile(user)
+    assert(run.profile and FsPath.lower(run.profile) == FsPath.lower(verified),
+        'Run profile disagrees with verified native namespace')
+    return verified
 end
 local function integer(value, minimum, maximum)
     return type(value) == 'number' and value % 1 == 0 and value >= minimum and value <= maximum
@@ -54,12 +55,16 @@ function RunSave.is_resume()
 end
 
 function RunSave.new(run)
+    local command = command_line()
+    -- The isolated launcher verifies the exact Nexus DLL before starting the game.
+    assert(option(command, 'PBZRogueLoader') == 'nexus5-1.0.4',
+        Locale.text('缺少经过验证的 UE4SS 加载器；请通过独立启动器启动', 'The verified UE4SS loader is missing. Launch through the isolated launcher.'))
     local config = {}
     for _, name in ipairs(configNames) do config[name] = contents(run.directory .. '/config/' .. name .. '.json') end
-    local worker = option(command_line(), 'PBZRogueWorker')
+    local worker = option(command, 'PBZRogueWorker')
     assert(worker and #worker == 32 and worker:match('^[0-9a-f]+$'),
         Locale.text('隐藏保存进程未配置，请通过无尽修炼入口启动', 'The background save worker is not configured. Launch through the Endless Trials entry.'))
-    return setmetatable({run = run, profile = profile(run), config = config, worker = worker}, RunSave)
+    return setmetatable({run = run, profile = profile(run, command), config = config, worker = worker}, RunSave)
 end
 
 function RunSave:is_busy() return self.pending ~= nil or self.native_pending == true or self.operation ~= nil end
@@ -128,6 +133,8 @@ function RunSave:read()
     for _, name in ipairs(configNames) do
         assert(saved.config[name] == contents(self.run.directory .. '/config/' .. name .. '.json'), 'Run configuration changed since checkpoint: ' .. name)
     end
+    assert(type(saved.assists) == 'table' and type(saved.assists.offers) == 'table'
+        and type(saved.assists.roster) == 'table', 'Missing assist checkpoint')
     local container = complete.nativeContainer
     assert(type(container) == 'string' and container:match('^NativeSaveGames/[%w_/-]+/PBZSaveGame%.sav$')
         and not container:find('..', 1, true) and exists(self.profile .. '/' .. container),
@@ -157,6 +164,8 @@ function RunSave:restore()
     run.equipment:restore(saved.equipment)
     run.seed, run.floor, run.wave = saved.seed, saved.floor, saved.wave
     run.combat_rng.state, run.shop_rng.state = saved.combat_rng, saved.shop_rng
+    run.assists:restore(saved.assists)
+    run.assist_actors:update()
     return saved
 end
 
@@ -167,62 +176,51 @@ function RunSave:_complete(ok, message)
     if self.on_completed then self.on_completed(ok, message) end
 end
 
-local function save_tags(player, slot)
-    local tags = {}
-    for _, tag in ipairs(Native.array(player.Tags)) do
-        local name = Native.name(tag)
-        if name:sub(1, #requestPrefix) ~= requestPrefix and name:sub(1, #completePrefix) ~= completePrefix then
-            tags[#tags + 1] = tag
-        end
-    end
-    if slot then tags[#tags + 1] = FName(requestPrefix .. slot) end
-    player.Tags = tags
-end
 function RunSave:detach()
-    self.detached = true
-    self.on_completed = nil
-end
-
-
-function RunSave:_receive_completion()
-    if self.detached or not self.native_pending or not Native.valid(self.run.player)
-        or not self.run.player:ActorHasTag(FName(completePrefix .. self.native_slot)) then return end
-    save_tags(self.run.player)
-    self.native_pending = false
-    if self.pending then
-        self.pending.finished = true
-    elseif active == self then
-        active = nil
+    self.detached, self.on_completed = true, nil
+    if self.native_pending and self.pending then
+        -- A detached request can retry, but there is no live world to sample
+        -- again. Only keep a snapshot whose native completion already arrived.
+        self.pending.state = nil
     end
 end
 
--- The native JS save-start listener invokes this side-effect-free receiver.
--- Both native and custom state are sampled on the game thread, not when the
--- request is queued or when disk I/O finishes. No world pause is needed.
-RegisterHook('/Script/ProjectPBZ.PBZSaveLoadSubsystem:RecordFiredDelegateForTest', function(context, slot)
+-- Sample at native save-start, including when the manager starts a queued
+-- request or resamples a retry. Other saves must not change this snapshot.
+RegisterHook('/Script/ProjectPBZ.PBZBackPackSubsystem:StartSaveGame', function(context, param)
     local save = active
-    if save and save.native_pending
-        and Native.same(context:get(), save.subsystem)
-        and Native.name(slot:get()) == 'PBZRogue.SaveDetachedComplete.' .. save.native_slot then
-        save.native_pending = false
-        save:detach()
-        if save.pending then save.pending.finished = true
-        elseif not save.operation then active = nil end
-        return
-    end
-    if not save or not save.pending or not save.native_pending
-        or not Native.same(context:get(), save.subsystem) or Native.name(slot:get()) ~= save.native_slot then return end
+    if not save or not save.native_pending or not save.pending or save.detached then return end
     local pending, run = save.pending, save.run
+    if not Native.same(context:get(), run.equipment.backpack) then return end
+    local params = param:get()
+    if params.Reason ~= manualSaveReason or Native.name(params.SaveSlotName) ~= save.native_slot then return end
+    pending.state, pending.capture_error = nil, nil
     if run.phase ~= 'checkpoint' or exists(save.profile .. '/run-dead') then return end
     local ok, result = pcall(function()
         local state = {schema = 1, checkpoint = pending.id, nativeSlot = save.native_slot,
             seed = run.seed, floor = run.floor, wave = run.wave, combat_rng = run.combat_rng.state,
             shop_rng = run.shop_rng.state, equipment = run.equipment:snapshot(), progression = run.progression:snapshot(),
-            config = save.config}
+            assists = run.assists:snapshot(), config = save.config}
         return state
     end)
     pending.state = ok and result or nil
     pending.capture_error = not ok and tostring(result) or nil
+end)
+
+-- The suspended writer reports the logical ManualSave slot, unlike the
+-- master container's disk callback. Keep the gate independent of the pawn.
+RegisterHook(subsystemClass .. ':HandleSuspendedFireComplete', function() end, function(context, slot, _, index, success)
+    local save = active
+    if not save or not save.native_pending or not Native.same(context:get(), save.subsystem)
+        or Native.name(slot:get()) ~= save.native_slot or index:get() ~= nativeUserIndex then return end
+    local succeeded = success:get()
+    if type(succeeded) ~= 'boolean' then return end
+    save.native_pending, save.subsystem, save.native_slot = false, nil, nil
+    if save.pending then
+        save.pending.native_success = succeeded
+    elseif not save.operation then
+        active = nil
+    end
 end)
 
 function RunSave:_poll_operation()
@@ -239,8 +237,8 @@ function RunSave:_poll_operation()
         end
         return
     end
-    -- The worker removes its request after inspecting the child's receipt.
-    -- Do not consume that receipt early and race its completion check.
+    -- The worker removes its request only after publishing the terminal receipt.
+    -- Wait for that acknowledgement before consuming the receipt.
     if not exists(operation.result) or exists(operation.request) then
         if not operation.timed_out and os.time() - operation.started > 120 then
             operation.timed_out = true
@@ -291,8 +289,19 @@ function RunSave:save()
     if exists(self.profile .. '/run-dead') then return false, Locale.text('本局已结束，不能续存', 'This run has ended and cannot be saved for continuation') end
     local ok, message = pcall(function()
         assert(not active, 'Another native checkpoint is still pending')
-        assert(run.player:ActorHasTag(FName('PBZRogue.SaveBridgeReady2')),
-            Locale.text('原生保存回执补丁未加载；未提交自动保存', 'The native save acknowledgement patch is not loaded; autosave was not submitted'))
+        assert(not self.detached and self.profile == profile(run), 'Cannot save outside the verified run profile')
+        local game = Native.cdo('/Script/Engine.Default__GameplayStatics')
+        assert(Native.same(run.instance, game:GetGameInstance(run.player)), 'The isolated GameInstance changed')
+        local subsystem = Native.subsystem(run.instance, subsystemClass)
+        local hasStartReceiver = false
+        for _, binding in ipairs(subsystem.PBZStartSaveGame:GetBindings() or {}) do
+            if Native.same(binding.Object, run.equipment.backpack) and Native.name(binding.FunctionName) == 'StartSaveGame' then
+                hasStartReceiver = true
+                break
+            end
+        end
+        assert(hasStartReceiver, 'Native backpack is not listening for save snapshots')
+        assert(subsystem:IsSummaryCacheReady(), 'The isolated native save index is not ready')
         serial = serial + 1
         local stamp = os.time()
         local id = tostring(stamp) .. '-' .. serial
@@ -301,33 +310,32 @@ function RunSave:save()
             serial = serial + 1
             id = tostring(stamp) .. '-' .. serial
         end
-        self.subsystem = Native.subsystem(run.player, '/Script/ProjectPBZ.PBZSaveLoadSubsystem')
-        local maximum = 0
-        local summaries = self.subsystem:GetManualSaveSummariesSorted()
+        local previousSlot = self.saved and tonumber(self.saved.nativeSlot:match('^ManualSave(%d+)$')) or 0
+        local maximum = math.max(lastNativeIndex, previousSlot)
+        local summaries = subsystem:GetManualSaveSummariesSorted()
         for _, entry in ipairs(Native.array(summaries)) do
             local number = tonumber(Native.name(entry.SlotName):match('^ManualSave(%d+)$'))
             if number then maximum = math.max(maximum, number) end
         end
         assert(maximum < 2147483647, 'Native manual save slot index exhausted')
-        local nativeSlot = 'ManualSave' .. (maximum + 1)
+        lastNativeIndex = maximum + 1
+        local nativeSlot = 'ManualSave' .. lastNativeIndex
         assert(type(run.spawn_transform) == 'table' and type(run.spawn_transform.Translation) == 'table'
             and type(run.spawn_transform.Rotation) == 'table' and type(run.spawn_transform.Scale3D) == 'table',
             'Native save transform must contain plain Lua values, not reflected userdata')
-        self.pending = {id = id, nativeSlot = nativeSlot, started = os.time()}
-        self.native_pending, self.native_slot = true, nativeSlot
+        self.pending = {id = id, started = os.time()}
+        self.native_pending, self.native_slot, self.subsystem = true, nativeSlot, subsystem
         active = self
-        save_tags(run.player, nativeSlot)
         -- UE4SS cannot marshal a reflected Transform userdata nested inside this
         -- parameter table; keep the same plain-value transform used for InitDataPolicy.
-        local result = self.subsystem:ForceSave(4, {bOverridePlayerCharacterTransform = true,
+        local result = subsystem:ForceSave(manualSaveReason, {bOverridePlayerCharacterTransform = true,
             OverridePlayerCharacterSaveTransform = run.spawn_transform,
             bIsRevive = false, SaveSlotName = nativeSlot, bIsOverrideLevelName = true,
             NewLevelName = FName(run.config.floors.arena.map), bSaveAdvanced = true,
-            BellID = FName('None'), DisplayBellID = FName('None'), bShowSaveTip = false, IoContext = 0, Reason = 4},
+            BellID = FName('None'), DisplayBellID = FName('None'), bShowSaveTip = false, IoContext = 0, Reason = manualSaveReason},
             nil)
         if result ~= 0 and result ~= 1 then
-            self.native_pending, active = false, nil
-            save_tags(run.player)
+            self.native_pending, self.subsystem, self.native_slot, active = false, nil, nil, nil
             error(Locale.text('原生存档请求被拒绝，结果码：', 'Native save request rejected. Result code: ') .. tostring(result))
         end
     end)
@@ -336,7 +344,6 @@ function RunSave:save()
 end
 
 function RunSave:tick()
-    self:_receive_completion()
     self:_poll_operation()
     if exists(self.profile .. '/run-dead') then
         if self.native_pending or self.operation or self.discarded or self.discard_error then return end
@@ -351,8 +358,12 @@ function RunSave:tick()
     end
     local pending = self.pending
     if not pending or self.operation then return end
-    if not pending.finished then
+    if pending.native_success == nil then
         if os.time() - pending.started > 60 then self:_complete(false, Locale.text('未收到原生磁盘存档完成回执；未标记为可继续', 'No native disk-save completion acknowledgement received; the run was not marked resumable')) end
+        return
+    end
+    if not pending.native_success then
+        self:_complete(false, Locale.text('原生存档写入失败；保留上次完整存档', 'The native save failed. The previous complete checkpoint has been retained.'))
         return
     end
     local ok, message = pcall(function()

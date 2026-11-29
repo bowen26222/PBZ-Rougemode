@@ -39,4 +39,13 @@ function Rng:shuffle(rows)
     return rows
 end
 
+-- A fresh Rng's first draw is linear in its seed, so nearby seeds produce
+-- nearly identical values. Mix a state before seeding an auxiliary roll.
+function Rng.mixed_seed(state)
+    local value = state % 4294967296
+    value = (value ~ (value >> 16)) * 0x45d9f3b % 4294967296
+    value = (value ~ (value >> 16)) * 0x45d9f3b % 4294967296
+    return (value ~ (value >> 16)) % 2147483646 + 1
+end
+
 return Rng

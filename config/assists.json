@@ -1,0 +1,993 @@
+{
+    "schema":  1,
+    "poolWeights":  {
+                        "mobs":  95,
+                        "bosses":  5
+                    },
+    "entries":  {
+                    "bandit_sword":  {
+                                         "pool":  "mobs",
+                                         "icon":  "/Game/PBZContent/UI/InGame/Literature/Gallery/T_BP_Monster_Bandit_Sword_H.T_BP_Monster_Bandit_Sword_H",
+                                         "price":  0,
+                                         "weight":  0
+                                     },
+                    "male_thug_sword":  {
+                                            "pool":  "mobs",
+                                            "icon":  "/Game/PBZContent/UI/InGame/Literature/Gallery/T_BP_Monster_MaleThug_Sword_Blue_H.T_BP_Monster_MaleThug_Sword_Blue_H",
+                                            "price":  0,
+                                            "weight":  0
+                                        },
+                    "huashan_white":  {
+                                          "pool":  "mobs",
+                                          "icon":  "/Game/PBZContent/UI/InGame/Literature/Gallery/T_BP_Monster_HuaShan_Normal_White_H.T_BP_Monster_HuaShan_Normal_White_H",
+                                          "price":  0,
+                                          "weight":  0
+                                      },
+                    "spear_white":  {
+                                        "pool":  "mobs",
+                                        "icon":  "/Game/PBZContent/UI/InGame/Literature/Gallery/T_BP_Monster_SpearMan_Spear_White_H.T_BP_Monster_SpearMan_Spear_White_H",
+                                        "price":  0,
+                                        "weight":  0
+                                    },
+                    "arrow_bow":  {
+                                      "pool":  "mobs",
+                                      "icon":  "/Game/PBZContent/UI/InGame/Literature/Gallery/T_BP_Monster_ArrowMan_Bow_H.T_BP_Monster_ArrowMan_Bow_H",
+                                      "price":  0,
+                                      "weight":  0
+                                  },
+                    "male_thug_throw_rock_blue":  {
+                                                      "pool":  "mobs",
+                                                      "icon":  "/Game/PBZContent/UI/InGame/Literature/Gallery/T_BP_Monster_MaleThug_Throw_Rock_Blue_H.T_BP_Monster_MaleThug_Throw_Rock_Blue_H",
+                                                      "price":  5000,
+                                                      "weight":  1
+                                                  },
+                    "male_thug_spear_blue":  {
+                                                 "pool":  "mobs",
+                                                 "icon":  "/Game/PBZContent/UI/InGame/Literature/Gallery/T_BP_Monster_MaleThug_Spear_Blue_H.T_BP_Monster_MaleThug_Spear_Blue_H",
+                                                 "price":  5000,
+                                                 "weight":  1
+                                             },
+                    "male_thug_big_shield":  {
+                                                 "pool":  "mobs",
+                                                 "icon":  "/Game/PBZContent/UI/InGame/Literature/Gallery/T_BP_Monster_MaleThug_BigShield_H.T_BP_Monster_MaleThug_BigShield_H",
+                                                 "price":  10000,
+                                                 "weight":  1
+                                             },
+                    "male_thug_sword_blue_shield":  {
+                                                        "pool":  "mobs",
+                                                        "icon":  "/Game/PBZContent/UI/InGame/Literature/Gallery/T_BP_Monster_MaleThug_Sword_Blue_Shield_H.T_BP_Monster_MaleThug_Sword_Blue_Shield_H",
+                                                        "price":  10000,
+                                                        "weight":  1
+                                                    },
+                    "male_thug_club_yellow":  {
+                                                  "pool":  "mobs",
+                                                  "icon":  "/Game/PBZContent/UI/InGame/Literature/Gallery/T_BP_Monster_MaleThug_Club_Yellow_H.T_BP_Monster_MaleThug_Club_Yellow_H",
+                                                  "price":  5000,
+                                                  "weight":  1
+                                              },
+                    "male_thug_twin_axe":  {
+                                               "pool":  "mobs",
+                                               "icon":  "/Game/PBZContent/UI/InGame/Literature/Gallery/T_BP_Monster_MaleThug_TwinAxe_H.T_BP_Monster_MaleThug_TwinAxe_H",
+                                               "price":  10000,
+                                               "weight":  1
+                                           },
+                    "female_thug_hoe":  {
+                                            "pool":  "mobs",
+                                            "icon":  "/Game/PBZContent/UI/InGame/Literature/Gallery/T_BP_Monster_FemaleThug_Hoe_H.T_BP_Monster_FemaleThug_Hoe_H",
+                                            "price":  5000,
+                                            "weight":  1
+                                        },
+                    "female_thug_molotov":  {
+                                                "pool":  "mobs",
+                                                "icon":  "/Game/PBZContent/UI/InGame/Literature/Gallery/T_BP_Monster_FemaleThug_Molotov_H.T_BP_Monster_FemaleThug_Molotov_H",
+                                                "price":  5000,
+                                                "weight":  1
+                                            },
+                    "female_thug_twin_hoe":  {
+                                                 "pool":  "mobs",
+                                                 "icon":  "/Game/PBZContent/UI/InGame/Literature/Gallery/T_BP_Monster_FemaleThug_TwinHoe_H.T_BP_Monster_FemaleThug_TwinHoe_H",
+                                                 "price":  5000,
+                                                 "weight":  1
+                                             },
+                    "bomb_man":  {
+                                     "pool":  "mobs",
+                                     "icon":  "/Game/PBZContent/UI/InGame/Literature/Gallery/T_BP_Monster_BombMan_H.T_BP_Monster_BombMan_H",
+                                     "price":  10000,
+                                     "weight":  1
+                                 },
+                    "huo_tong_ren_fist":  {
+                                              "pool":  "mobs",
+                                              "icon":  "/Game/PBZContent/UI/InGame/Literature/Gallery/T_BP_Monster_HuoTongRen_Fist_H.T_BP_Monster_HuoTongRen_Fist_H",
+                                              "price":  10000,
+                                              "weight":  1
+                                          },
+                    "male_thug_club_yellow_shield":  {
+                                                         "pool":  "mobs",
+                                                         "icon":  "/Game/PBZContent/UI/InGame/Literature/Gallery/T_BP_Monster_MaleThug_Club_Yellow_Shield_H.T_BP_Monster_MaleThug_Club_Yellow_Shield_H",
+                                                         "price":  15000,
+                                                         "weight":  1
+                                                     },
+                    "gui_chai_black_twin_blade":  {
+                                                      "pool":  "mobs",
+                                                      "icon":  "/Game/PBZContent/UI/InGame/Literature/Gallery/T_BP_Monster_GuiChai_Black_TwinBlade_H.T_BP_Monster_GuiChai_Black_TwinBlade_H",
+                                                      "price":  5000,
+                                                      "weight":  1
+                                                  },
+                    "dog":  {
+                                "pool":  "mobs",
+                                "icon":  "/Game/PBZContent/UI/InGame/Literature/Gallery/T_BP_Monster_Dog_H.T_BP_Monster_Dog_H",
+                                "price":  0,
+                                "weight":  0
+                            },
+                    "male_thug_axe_corrupted":  {
+                                                    "pool":  "mobs",
+                                                    "icon":  "/Game/PBZContent/UI/InGame/Literature/Gallery/T_BP_Monster_MaleThug_Axe_Corrupted_H.T_BP_Monster_MaleThug_Axe_Corrupted_H",
+                                                    "price":  5000,
+                                                    "weight":  1
+                                                },
+                    "male_thug_throw_molotov_corrupted":  {
+                                                              "pool":  "mobs",
+                                                              "icon":  "/Game/PBZContent/UI/InGame/Literature/Gallery/T_BP_Monster_MaleThug_Throw_Molotov_Corrupted_H.T_BP_Monster_MaleThug_Throw_Molotov_Corrupted_H",
+                                                              "price":  15000,
+                                                              "weight":  1
+                                                          },
+                    "female_thug_dart":  {
+                                             "pool":  "mobs",
+                                             "icon":  "/Game/PBZContent/UI/InGame/Literature/Gallery/T_BP_Monster_FemaleThug_Dart_H.T_BP_Monster_FemaleThug_Dart_H",
+                                             "price":  5000,
+                                             "weight":  1
+                                         },
+                    "female_thug_fuhuai":  {
+                                               "pool":  "mobs",
+                                               "icon":  "/Game/PBZContent/UI/InGame/Literature/Gallery/T_BP_Monster_FemaleThug_Fuhuai_H.T_BP_Monster_FemaleThug_Fuhuai_H",
+                                               "price":  5000,
+                                               "weight":  1
+                                           },
+                    "bandit_sword_shield_broken":  {
+                                                       "pool":  "mobs",
+                                                       "icon":  "/Game/PBZContent/UI/InGame/Literature/Gallery/T_BP_Monster_Bandit_Sword_ShieldBroken_H.T_BP_Monster_Bandit_Sword_ShieldBroken_H",
+                                                       "price":  5000,
+                                                       "weight":  1
+                                                   },
+                    "bandit_sword_rider":  {
+                                               "pool":  "mobs",
+                                               "icon":  "/Game/PBZContent/UI/InGame/Literature/Gallery/T_BP_Monster_Bandit_Sword_Horse_H.T_BP_Monster_Bandit_Sword_Horse_H",
+                                               "price":  5000,
+                                               "weight":  1
+                                           },
+                    "bandit_sword_fire":  {
+                                              "pool":  "mobs",
+                                              "icon":  "/Game/PBZContent/UI/InGame/Literature/Gallery/T_BP_Monster_Bandit_Sword_Fire_H.T_BP_Monster_Bandit_Sword_Fire_H",
+                                              "price":  15000,
+                                              "weight":  1
+                                          },
+                    "fei_zei_normal":  {
+                                           "pool":  "mobs",
+                                           "icon":  "/Game/PBZContent/UI/InGame/Literature/Gallery/T_BP_Monster_FeiZei_Normal_H.T_BP_Monster_FeiZei_Normal_H",
+                                           "price":  5000,
+                                           "weight":  1
+                                       },
+                    "fei_zei_zong_huo_zei":  {
+                                                 "pool":  "mobs",
+                                                 "icon":  "/Game/PBZContent/UI/InGame/Literature/Gallery/T_BP_Monster_FeiZei_ZongHuoZei_H.T_BP_Monster_FeiZei_ZongHuoZei_H",
+                                                 "price":  15000,
+                                                 "weight":  1
+                                             },
+                    "baihe_disciple_knife":  {
+                                                 "pool":  "mobs",
+                                                 "icon":  "/Game/PBZContent/UI/InGame/Literature/Gallery/T_BP_Monster_BaiheDisciple_Knife_H.T_BP_Monster_BaiheDisciple_Knife_H",
+                                                 "price":  5000,
+                                                 "weight":  1
+                                             },
+                    "illness_crow_claw":  {
+                                              "pool":  "mobs",
+                                              "icon":  "/Game/PBZContent/UI/InGame/Literature/Gallery/T_BP_Monster_IllnessCrow_Claw_H.T_BP_Monster_IllnessCrow_Claw_H",
+                                              "price":  0,
+                                              "weight":  0
+                                          },
+                    "ren_tu_zi":  {
+                                      "pool":  "mobs",
+                                      "icon":  "/Game/PBZContent/UI/InGame/Literature/Gallery/T_BP_Monster_RenTuZi_H.T_BP_Monster_RenTuZi_H",
+                                      "price":  10000,
+                                      "weight":  1
+                                  },
+                    "e_mei_e_mei_ci":  {
+                                           "pool":  "mobs",
+                                           "icon":  "/Game/PBZContent/UI/InGame/Literature/Gallery/T_BP_Monster_EMei_EMeiCi_H.T_BP_Monster_EMei_EMeiCi_H",
+                                           "price":  5000,
+                                           "weight":  1
+                                       },
+                    "dog_tamer":  {
+                                      "pool":  "mobs",
+                                      "icon":  "/Game/PBZContent/UI/InGame/Literature/Gallery/T_BP_Monster_DogTamer_H.T_BP_Monster_DogTamer_H",
+                                      "price":  10000,
+                                      "weight":  1
+                                  },
+                    "female_doll_weaponless":  {
+                                                   "pool":  "mobs",
+                                                   "icon":  "/Game/PBZContent/UI/InGame/Literature/Gallery/T_BP_Monster_FemaleDoll_Weaponless_H.T_BP_Monster_FemaleDoll_Weaponless_H",
+                                                   "price":  5000,
+                                                   "weight":  1
+                                               },
+                    "male_doll_weaponless":  {
+                                                 "pool":  "mobs",
+                                                 "icon":  "/Game/PBZContent/UI/InGame/Literature/Gallery/T_BP_Monster_MaleDoll_Weaponless_H.T_BP_Monster_MaleDoll_Weaponless_H",
+                                                 "price":  5000,
+                                                 "weight":  1
+                                             },
+                    "male_doll_half_up":  {
+                                              "pool":  "mobs",
+                                              "icon":  "/Game/PBZContent/UI/InGame/Literature/Gallery/T_BP_Monster_MaleDoll_Half_Up_H.T_BP_Monster_MaleDoll_Half_Up_H",
+                                              "price":  0,
+                                              "weight":  0
+                                          },
+                    "male_doll_half_down":  {
+                                                "pool":  "mobs",
+                                                "icon":  "/Game/PBZContent/UI/InGame/Literature/Gallery/T_BP_Monster_MaleDoll_Half_Down_H.T_BP_Monster_MaleDoll_Half_Down_H",
+                                                "price":  0,
+                                                "weight":  0
+                                            },
+                    "female_doll_sword":  {
+                                              "pool":  "mobs",
+                                              "icon":  "/Game/PBZContent/UI/InGame/Literature/Gallery/T_BP_Monster_FemaleDoll_Sword_H.T_BP_Monster_FemaleDoll_Sword_H",
+                                              "price":  10000,
+                                              "weight":  1
+                                          },
+                    "male_doll_qiang_dun":  {
+                                                "pool":  "mobs",
+                                                "icon":  "/Game/PBZContent/UI/InGame/Literature/Gallery/T_BP_Monster_MaleDoll_QiangDun_H.T_BP_Monster_MaleDoll_QiangDun_H",
+                                                "price":  10000,
+                                                "weight":  1
+                                            },
+                    "hua_shan_normal_blue":  {
+                                                 "pool":  "mobs",
+                                                 "icon":  "/Game/PBZContent/UI/InGame/Literature/Gallery/T_BP_Monster_HuaShan_Normal_Blue_H.T_BP_Monster_HuaShan_Normal_Blue_H",
+                                                 "price":  20000,
+                                                 "weight":  1
+                                             },
+                    "spear_man_spear_blue":  {
+                                                 "pool":  "mobs",
+                                                 "icon":  "/Game/PBZContent/UI/InGame/Literature/Gallery/T_BP_Monster_SpearMan_Spear_Blue_H.T_BP_Monster_SpearMan_Spear_Blue_H",
+                                                 "price":  20000,
+                                                 "weight":  1
+                                             },
+                    "spear_man_spear_blue_rider":  {
+                                                       "pool":  "mobs",
+                                                       "icon":  "/Game/PBZContent/UI/InGame/Literature/Gallery/T_BP_Monster_SpearMan_Spear_Blue_Rider_H.T_BP_Monster_SpearMan_Spear_Blue_Rider_H",
+                                                       "price":  20000,
+                                                       "weight":  1
+                                                   },
+                    "mad_doctor":  {
+                                       "pool":  "mobs",
+                                       "icon":  "/Game/PBZContent/UI/InGame/Literature/Gallery/T_BP_Monster_MadDoctor_H.T_BP_Monster_MadDoctor_H",
+                                       "price":  10000,
+                                       "weight":  1
+                                   },
+                    "female_doll_qin_nv":  {
+                                               "pool":  "mobs",
+                                               "icon":  "/Game/PBZContent/UI/InGame/Literature/Gallery/T_BP_Monster_FemaleDoll_QinNv_H.T_BP_Monster_FemaleDoll_QinNv_H",
+                                               "price":  10000,
+                                               "weight":  1
+                                           },
+                    "female_doll_ge_nv":  {
+                                              "pool":  "mobs",
+                                              "icon":  "/Game/PBZContent/UI/InGame/Literature/Gallery/T_BP_Monster_FemaleDoll_GeNv_H.T_BP_Monster_FemaleDoll_GeNv_H",
+                                              "price":  5000,
+                                              "weight":  1
+                                          },
+                    "e_mei_crossbow":  {
+                                           "pool":  "mobs",
+                                           "icon":  "/Game/PBZContent/UI/InGame/Literature/Gallery/T_BP_Monster_EMei_Crossbow_H.T_BP_Monster_EMei_Crossbow_H",
+                                           "price":  5000,
+                                           "weight":  1
+                                       },
+                    "e_mei_shuang_ci":  {
+                                            "pool":  "mobs",
+                                            "icon":  "/Game/PBZContent/UI/InGame/Literature/Gallery/T_BP_Monster_EMei_ShuangCi_H.T_BP_Monster_EMei_ShuangCi_H",
+                                            "price":  10000,
+                                            "weight":  1
+                                        },
+                    "female_thug_big_knife":  {
+                                                  "pool":  "mobs",
+                                                  "icon":  "/Game/PBZContent/UI/InGame/Literature/Gallery/T_BP_Monster_FemaleThug_BigKnife_H.T_BP_Monster_FemaleThug_BigKnife_H",
+                                                  "price":  10000,
+                                                  "weight":  1
+                                              },
+                    "gui_chai_white":  {
+                                           "pool":  "mobs",
+                                           "icon":  "/Game/PBZContent/UI/InGame/Literature/Gallery/T_BP_Monster_GuiChai_White_H.T_BP_Monster_GuiChai_White_H",
+                                           "price":  10000,
+                                           "weight":  1
+                                       },
+                    "gui_chai_black_gun":  {
+                                               "pool":  "mobs",
+                                               "icon":  "/Game/PBZContent/UI/InGame/Literature/Gallery/T_BP_Monster_GuiChai_Black_Gun_H.T_BP_Monster_GuiChai_Black_Gun_H",
+                                               "price":  10000,
+                                               "weight":  1
+                                           },
+                    "da_tou_wa_wa_ha_ha_ha_sword":  {
+                                                        "pool":  "mobs",
+                                                        "icon":  "/Game/PBZContent/UI/InGame/Literature/Gallery/T_BP_Monster_DaTouWaWa_HaHaHa_Sword_H.T_BP_Monster_DaTouWaWa_HaHaHa_Sword_H",
+                                                        "price":  5000,
+                                                        "weight":  1
+                                                    },
+                    "da_tou_wa_wa_hei_hei_hei_ling_gu":  {
+                                                             "pool":  "mobs",
+                                                             "icon":  "/Game/PBZContent/UI/InGame/Literature/Gallery/T_BP_Monster_DaTouWaWa_HeiHeiHei_LingGu_H.T_BP_Monster_DaTouWaWa_HeiHeiHei_LingGu_H",
+                                                             "price":  5000,
+                                                             "weight":  1
+                                                         },
+                    "da_tou_wa_wa_heng_heng_heng_feng_che":  {
+                                                                 "pool":  "mobs",
+                                                                 "icon":  "/Game/PBZContent/UI/InGame/Literature/Gallery/T_BP_Monster_DaTouWaWa_HengHengHeng_FengChe_H.T_BP_Monster_DaTouWaWa_HengHengHeng_FengChe_H",
+                                                                 "price":  5000,
+                                                                 "weight":  1
+                                                             },
+                    "arrow_man_fire_bow":  {
+                                               "pool":  "mobs",
+                                               "icon":  "/Game/PBZContent/UI/InGame/Literature/Gallery/T_BP_Monster_ArrowMan_FireBow_H.T_BP_Monster_ArrowMan_FireBow_H",
+                                               "price":  10000,
+                                               "weight":  1
+                                           },
+                    "hua_shan_normal_red":  {
+                                                "pool":  "mobs",
+                                                "icon":  "/Game/PBZContent/UI/InGame/Literature/Gallery/T_BP_Monster_HuaShan_Normal_Red_H.T_BP_Monster_HuaShan_Normal_Red_H",
+                                                "price":  10000,
+                                                "weight":  1
+                                            },
+                    "hua_shan_twin_sword":  {
+                                                "pool":  "mobs",
+                                                "icon":  "/Game/PBZContent/UI/InGame/Literature/Gallery/T_BP_Monster_HuaShan_TwinSword_H.T_BP_Monster_HuaShan_TwinSword_H",
+                                                "price":  20000,
+                                                "weight":  1
+                                            },
+                    "spear_man_purple":  {
+                                             "pool":  "mobs",
+                                             "icon":  "/Game/PBZContent/UI/InGame/Literature/Gallery/T_BP_Monster_SpearMan_Purple_H.T_BP_Monster_SpearMan_Purple_H",
+                                             "price":  20000,
+                                             "weight":  1
+                                         },
+                    "hu_wei":  {
+                                   "pool":  "mobs",
+                                   "icon":  "/Game/PBZContent/UI/InGame/Literature/Gallery/T_BP_Monster_HuWei_H.T_BP_Monster_HuWei_H",
+                                   "price":  10000,
+                                   "weight":  1
+                               },
+                    "gui_chai_red_twin_blade":  {
+                                                    "pool":  "mobs",
+                                                    "icon":  "/Game/PBZContent/UI/InGame/Literature/Gallery/T_BP_Monster_GuiChai_Red_TwinBlade_H.T_BP_Monster_GuiChai_Red_TwinBlade_H",
+                                                    "price":  10000,
+                                                    "weight":  1
+                                                },
+                    "e_mei_sword_dou_li":  {
+                                               "pool":  "mobs",
+                                               "icon":  "/Game/PBZContent/UI/InGame/Literature/Gallery/T_BP_Monster_EMei_Sword_DouLi_H.T_BP_Monster_EMei_Sword_DouLi_H",
+                                               "price":  10000,
+                                               "weight":  1
+                                           },
+                    "da_tou_wa_wa_hou_hou_hou":  {
+                                                     "pool":  "mobs",
+                                                     "icon":  "/Game/PBZContent/UI/InGame/Literature/Gallery/T_BP_Monster_DaTouWaWa_HouHouHou_H.T_BP_Monster_DaTouWaWa_HouHouHou_H",
+                                                     "price":  5000,
+                                                     "weight":  1
+                                                 },
+                    "cross_bow":  {
+                                      "pool":  "mobs",
+                                      "icon":  "/Game/PBZContent/UI/InGame/Literature/Gallery/T_BP_Monster_CrossBow_H.T_BP_Monster_CrossBow_H",
+                                      "price":  10000,
+                                      "weight":  1
+                                  },
+                    "female_thug_rong_zhuang":  {
+                                                    "pool":  "mobs",
+                                                    "icon":  "/Game/PBZContent/UI/InGame/Literature/Gallery/T_BP_Monster_FemaleThug_RongZhuang_H.T_BP_Monster_FemaleThug_RongZhuang_H",
+                                                    "price":  10000,
+                                                    "weight":  1
+                                                },
+                    "arrow_man_sword":  {
+                                            "pool":  "mobs",
+                                            "icon":  "/Game/PBZContent/UI/InGame/Literature/Gallery/T_BP_Monster_ArrowMan_Sword_H.T_BP_Monster_ArrowMan_Sword_H",
+                                            "price":  10000,
+                                            "weight":  1
+                                        },
+                    "gold_mask_man":  {
+                                          "pool":  "mobs",
+                                          "icon":  "/Game/PBZContent/UI/InGame/Literature/Gallery/T_BP_Monster_GoldMaskMan_H.T_BP_Monster_GoldMaskMan_H",
+                                          "price":  20000,
+                                          "weight":  1
+                                      },
+                    "iron_mask_man":  {
+                                          "pool":  "mobs",
+                                          "icon":  "/Game/PBZContent/UI/InGame/Literature/Gallery/T_BP_Monster_IronMaskMan_H.T_BP_Monster_IronMaskMan_H",
+                                          "price":  20000,
+                                          "weight":  1
+                                      },
+                    "baihe_disciple_fish_rod":  {
+                                                    "pool":  "mobs",
+                                                    "icon":  "/Game/PBZContent/UI/InGame/Literature/Gallery/T_BP_Monster_BaiheDisciple_FishRod_H.T_BP_Monster_BaiheDisciple_FishRod_H",
+                                                    "price":  5000,
+                                                    "weight":  1
+                                                },
+                    "baihe_disciple_fishing_net":  {
+                                                       "pool":  "mobs",
+                                                       "icon":  "/Game/PBZContent/UI/InGame/Literature/Gallery/T_BP_Monster_BaiheDisciple_FishingNet_H.T_BP_Monster_BaiheDisciple_FishingNet_H",
+                                                       "price":  5000,
+                                                       "weight":  1
+                                                   },
+                    "fei_zei_ni_shui_zei":  {
+                                                "pool":  "mobs",
+                                                "icon":  "/Game/PBZContent/UI/InGame/Literature/Gallery/T_BP_Monster_FeiZei_NiShuiZei_H.T_BP_Monster_FeiZei_NiShuiZei_H",
+                                                "price":  5000,
+                                                "weight":  1
+                                            },
+                    "aqua_killer_yu_cha":  {
+                                               "pool":  "mobs",
+                                               "icon":  "/Game/PBZContent/UI/InGame/Literature/Gallery/T_BP_Monster_AquaKiller_YuCha_H.T_BP_Monster_AquaKiller_YuCha_H",
+                                               "price":  5000,
+                                               "weight":  1
+                                           },
+                    "aqua_killer_zhao_dao":  {
+                                                 "pool":  "mobs",
+                                                 "icon":  "/Game/PBZContent/UI/InGame/Literature/Gallery/T_BP_Monster_AquaKiller_ZhaoDao_H.T_BP_Monster_AquaKiller_ZhaoDao_H",
+                                                 "price":  5000,
+                                                 "weight":  1
+                                             },
+                    "bomb_man_poison":  {
+                                            "pool":  "mobs",
+                                            "icon":  "/Game/PBZContent/UI/InGame/Literature/Gallery/T_BP_Monster_BombManPoison_H.T_BP_Monster_BombManPoison_H",
+                                            "price":  10000,
+                                            "weight":  1
+                                        },
+                    "huo_tie_ren_fist":  {
+                                             "pool":  "mobs",
+                                             "icon":  "/Game/PBZContent/UI/InGame/Literature/Gallery/T_BP_Monster_HuoTongRen_Iron_Fist_H.T_BP_Monster_HuoTongRen_Iron_Fist_H",
+                                             "price":  10000,
+                                             "weight":  1
+                                         },
+                    "huo_tie_ren_jiu_huan_dao":  {
+                                                     "pool":  "mobs",
+                                                     "icon":  "/Game/PBZContent/UI/InGame/Literature/Gallery/T_BP_Monster_HuoTongRen_Iron_jiuHuanDao_H.T_BP_Monster_HuoTongRen_Iron_jiuHuanDao_H",
+                                                     "price":  10000,
+                                                     "weight":  1
+                                                 },
+                    "huo_tie_ren_tong_gun":  {
+                                                 "pool":  "mobs",
+                                                 "icon":  "/Game/PBZContent/UI/InGame/Literature/Gallery/T_BP_Monster_HuoTongRen_iron_TongGun_H.T_BP_Monster_HuoTongRen_iron_TongGun_H",
+                                                 "price":  10000,
+                                                 "weight":  1
+                                             },
+                    "ying_mei_cyan":  {
+                                          "pool":  "mobs",
+                                          "icon":  "/Game/PBZContent/UI/InGame/Literature/Gallery/T_BP_Monster_YingMei_H.T_BP_Monster_YingMei_H",
+                                          "price":  10000,
+                                          "weight":  1
+                                      },
+                    "male_doll_cannon":  {
+                                             "pool":  "mobs",
+                                             "icon":  "/Game/PBZContent/UI/InGame/Literature/Gallery/T_BP_Monster_MaleDoll_Cannon_H.T_BP_Monster_MaleDoll_Cannon_H",
+                                             "price":  20000,
+                                             "weight":  1
+                                         },
+                    "female_doll_golden":  {
+                                               "pool":  "mobs",
+                                               "icon":  "/Game/PBZContent/UI/InGame/Literature/Gallery/T_BP_Monster_FemaleDoll_Golden_H.T_BP_Monster_FemaleDoll_Golden_H",
+                                               "price":  20000,
+                                               "weight":  1
+                                           },
+                    "female_doll_tie_chi_san":  {
+                                                    "pool":  "mobs",
+                                                    "icon":  "/Game/PBZContent/UI/InGame/Literature/Gallery/T_BP_Monster_FemaleDoll_TieChiSan_H.T_BP_Monster_FemaleDoll_TieChiSan_H",
+                                                    "price":  20000,
+                                                    "weight":  1
+                                                },
+                    "male_doll_gui_qiang_dun":  {
+                                                    "pool":  "mobs",
+                                                    "icon":  "/Game/PBZContent/UI/InGame/Literature/Gallery/T_BP_Monster_MaleDoll_GuiQiangDun_H.T_BP_Monster_MaleDoll_GuiQiangDun_H",
+                                                    "price":  20000,
+                                                    "weight":  1
+                                                },
+                    "male_doll_ice":  {
+                                          "pool":  "mobs",
+                                          "icon":  "/Game/PBZContent/UI/InGame/Literature/Gallery/T_BP_Monster_MaleDoll_Ice_H.T_BP_Monster_MaleDoll_Ice_H",
+                                          "price":  15000,
+                                          "weight":  1
+                                      },
+                    "female_doll_head":  {
+                                             "pool":  "mobs",
+                                             "icon":  "/Game/PBZContent/UI/InGame/Literature/Gallery/T_BP_Monster_FemaleDoll_Head_H.T_BP_Monster_FemaleDoll_Head_H",
+                                             "price":  0,
+                                             "weight":  0
+                                         },
+                    "da_tou_wa_wa_wu_wu_wu_special":  {
+                                                          "pool":  "mobs",
+                                                          "icon":  "/Game/PBZContent/UI/InGame/Literature/Gallery/T_BP_Monster_DaTouWaWa_WuWuWu_Special_H.T_BP_Monster_DaTouWaWa_WuWuWu_Special_H",
+                                                          "price":  10000,
+                                                          "weight":  1
+                                                      },
+                    "snow_killer_sickle":  {
+                                               "pool":  "mobs",
+                                               "icon":  "/Game/PBZContent/UI/InGame/Literature/Gallery/T_BP_Monster_SnowKiller_Sickle_H.T_BP_Monster_SnowKiller_Sickle_H",
+                                               "price":  15000,
+                                               "weight":  1
+                                           },
+                    "male_doll_yu_gu":  {
+                                            "pool":  "mobs",
+                                            "icon":  "/Game/PBZContent/UI/InGame/Literature/Gallery/T_BP_Monster_MaleDoll_YuGu_H.T_BP_Monster_MaleDoll_YuGu_H",
+                                            "price":  10000,
+                                            "weight":  1
+                                        },
+                    "female_doll_qin_nv_ice":  {
+                                                   "pool":  "mobs",
+                                                   "icon":  "/Game/PBZContent/UI/InGame/Literature/Gallery/T_BP_Monster_FemaleDoll_QinNv_Ice_H.T_BP_Monster_FemaleDoll_QinNv_Ice_H",
+                                                   "price":  5000,
+                                                   "weight":  1
+                                               },
+                    "female_doll_ge_nv_ice":  {
+                                                  "pool":  "mobs",
+                                                  "icon":  "/Game/PBZContent/UI/InGame/Literature/Gallery/T_BP_Monster_FemaleDoll_GeNv_Ice_H.T_BP_Monster_FemaleDoll_GeNv_Ice_H",
+                                                  "price":  10000,
+                                                  "weight":  1
+                                              },
+                    "da_tou_wa_wa_wa_wa_wa_ice":  {
+                                                      "pool":  "mobs",
+                                                      "icon":  "/Game/PBZContent/UI/InGame/Literature/Gallery/T_BP_Monster_DaTouWaWa_WaWaWa_Ice_H.T_BP_Monster_DaTouWaWa_WaWaWa_Ice_H",
+                                                      "price":  5000,
+                                                      "weight":  1
+                                                  },
+                    "ren_tu_zi_ice":  {
+                                          "pool":  "mobs",
+                                          "icon":  "/Game/PBZContent/UI/InGame/Literature/Gallery/T_BP_Monster_RenTuZi_Ice_H.T_BP_Monster_RenTuZi_Ice_H",
+                                          "price":  10000,
+                                          "weight":  1
+                                      },
+                    "bomb_man_ice":  {
+                                         "pool":  "mobs",
+                                         "icon":  "/Game/PBZContent/UI/InGame/Literature/Gallery/T_BP_Monster_BombManIce_H.T_BP_Monster_BombManIce_H",
+                                         "price":  10000,
+                                         "weight":  1
+                                     },
+                    "huo_jin_ren_fist":  {
+                                             "pool":  "mobs",
+                                             "icon":  "/Game/PBZContent/UI/InGame/Literature/Gallery/T_BP_Monster_HuoJinRen_Fist_H.T_BP_Monster_HuoJinRen_Fist_H",
+                                             "price":  10000,
+                                             "weight":  1
+                                         },
+                    "huo_jin_ren_jiu_huan_dao":  {
+                                                     "pool":  "mobs",
+                                                     "icon":  "/Game/PBZContent/UI/InGame/Literature/Gallery/T_BP_Monster_HuoJinRen_JiuHuanDao_H.T_BP_Monster_HuoJinRen_JiuHuanDao_H",
+                                                     "price":  10000,
+                                                     "weight":  1
+                                                 },
+                    "huo_jin_ren_tong_gun":  {
+                                                 "pool":  "mobs",
+                                                 "icon":  "/Game/PBZContent/UI/InGame/Literature/Gallery/T_BP_Monster_HuoJinRen_TongGun_H.T_BP_Monster_HuoJinRen_TongGun_H",
+                                                 "price":  10000,
+                                                 "weight":  1
+                                             },
+                    "zuo_shang":  {
+                                      "pool":  "bosses",
+                                      "icon":  "/Game/PBZContent/UI/InGame/Literature/Gallery/T_BP_Monster_ZuoShang_H.T_BP_Monster_ZuoShang_H",
+                                      "price":  0,
+                                      "weight":  0
+                                  },
+                    "mob_man_elite_sword":  {
+                                                "pool":  "bosses",
+                                                "icon":  "/Game/PBZContent/UI/InGame/Literature/Gallery/T_BP_Monster_MobMan_Elite_Sword_H.T_BP_Monster_MobMan_Elite_Sword_H",
+                                                "price":  40000,
+                                                "weight":  1
+                                            },
+                    "peng_meng_axe":  {
+                                          "pool":  "bosses",
+                                          "icon":  "/Game/PBZContent/UI/InGame/Literature/Gallery/T_BP_Monster_PengMeng_Axe_H.T_BP_Monster_PengMeng_Axe_H",
+                                          "price":  40000,
+                                          "weight":  1
+                                      },
+                    "yu_cong_first_time":  {
+                                               "pool":  "bosses",
+                                               "icon":  "/Game/PBZContent/UI/InGame/Literature/Gallery/T_BP_Monster_YuCong_FirstTime_H.T_BP_Monster_YuCong_FirstTime_H",
+                                               "price":  60000,
+                                               "weight":  1
+                                           },
+                    "hook_man":  {
+                                     "pool":  "bosses",
+                                     "icon":  "/Game/PBZContent/UI/InGame/Literature/Gallery/T_BP_Monster_HookMan_H.T_BP_Monster_HookMan_H",
+                                     "price":  40000,
+                                     "weight":  1
+                                 },
+                    "hook_man_p2":  {
+                                        "pool":  "bosses",
+                                        "icon":  "/Game/PBZContent/UI/InGame/Literature/Gallery/T_BP_Monster_HookMan_P2_H.T_BP_Monster_HookMan_P2_H",
+                                        "price":  60000,
+                                        "weight":  1
+                                    },
+                    "ahua_gui_tou_dao":  {
+                                             "pool":  "bosses",
+                                             "icon":  "/Game/PBZContent/UI/InGame/Literature/Gallery/T_BP_Monster_AHua_GuiTouDao_H.T_BP_Monster_AHua_GuiTouDao_H",
+                                             "price":  60000,
+                                             "weight":  1
+                                         },
+                    "scavenger":  {
+                                      "pool":  "bosses",
+                                      "icon":  "/Game/PBZContent/UI/InGame/Literature/Gallery/T_BP_Monster_Scavenger_H.T_BP_Monster_Scavenger_H",
+                                      "price":  40000,
+                                      "weight":  1
+                                  },
+                    "qi_shu_bing":  {
+                                        "pool":  "bosses",
+                                        "icon":  "/Game/PBZContent/UI/InGame/Literature/Gallery/T_BP_Monster_QiShu_Bing_H.T_BP_Monster_QiShu_Bing_H",
+                                        "price":  60000,
+                                        "weight":  1
+                                    },
+                    "mo_tian":  {
+                                    "pool":  "bosses",
+                                    "icon":  "/Game/PBZContent/UI/InGame/Literature/Gallery/T_BP_Monster_MoTian_H.T_BP_Monster_MoTian_H",
+                                    "price":  120000,
+                                    "weight":  1
+                                },
+                    "hua_qian_xiao":  {
+                                          "pool":  "bosses",
+                                          "icon":  "/Game/PBZContent/UI/InGame/Literature/Gallery/T_BP_Monster_HuaQianXIao_H.T_BP_Monster_HuaQianXIao_H",
+                                          "price":  40000,
+                                          "weight":  1
+                                      },
+                    "luan_shi":  {
+                                     "pool":  "bosses",
+                                     "icon":  "/Game/PBZContent/UI/InGame/Literature/Gallery/T_BP_Monster_LuanShi_H.T_BP_Monster_LuanShi_H",
+                                     "price":  40000,
+                                     "weight":  1
+                                 },
+                    "jing_ye":  {
+                                    "pool":  "bosses",
+                                    "icon":  "/Game/PBZContent/UI/InGame/Literature/Gallery/T_BP_Monster_JingYe_H.T_BP_Monster_JingYe_H",
+                                    "price":  40000,
+                                    "weight":  1
+                                },
+                    "chi_lian":  {
+                                     "pool":  "bosses",
+                                     "icon":  "/Game/PBZContent/UI/InGame/Literature/Gallery/T_BP_Monster_ChiLian_H.T_BP_Monster_ChiLian_H",
+                                     "price":  60000,
+                                     "weight":  1
+                                 },
+                    "zhuobi":  {
+                                   "pool":  "bosses",
+                                   "icon":  "/Game/PBZContent/UI/InGame/Literature/Gallery/T_BP_Monster_Zhuobi_H.T_BP_Monster_Zhuobi_H",
+                                   "price":  40000,
+                                   "weight":  1
+                               },
+                    "can_qu_bi_hai":  {
+                                          "pool":  "bosses",
+                                          "icon":  "/Game/PBZContent/UI/InGame/Literature/Gallery/T_BP_Monster_CanQu_BiHai_H.T_BP_Monster_CanQu_BiHai_H",
+                                          "price":  40000,
+                                          "weight":  1
+                                      },
+                    "bi_yuan":  {
+                                    "pool":  "bosses",
+                                    "icon":  "/Game/PBZContent/UI/InGame/Literature/Gallery/T_BP_Monster_BiYuan_H.T_BP_Monster_BiYuan_H",
+                                    "price":  40000,
+                                    "weight":  1
+                                },
+                    "female_vessel_yu_zan":  {
+                                                 "pool":  "bosses",
+                                                 "icon":  "/Game/PBZContent/UI/InGame/Literature/Gallery/T_BP_Monster_FemaleVessel_YuZan_H.T_BP_Monster_FemaleVessel_YuZan_H",
+                                                 "price":  60000,
+                                                 "weight":  1
+                                             },
+                    "qi_shu_huo":  {
+                                       "pool":  "bosses",
+                                       "icon":  "/Game/PBZContent/UI/InGame/Literature/Gallery/T_BP_Monster_QiShu_Huo_H.T_BP_Monster_QiShu_Huo_H",
+                                       "price":  40000,
+                                       "weight":  1
+                                   },
+                    "danghui":  {
+                                    "pool":  "bosses",
+                                    "icon":  "/Game/PBZContent/UI/InGame/Literature/Gallery/T_BP_Monster_Danghui_H.T_BP_Monster_Danghui_H",
+                                    "price":  60000,
+                                    "weight":  1
+                                },
+                    "mu_xiao_kui":  {
+                                        "pool":  "bosses",
+                                        "icon":  "/Game/PBZContent/UI/InGame/Literature/Gallery/T_BP_Monster_MuXiaoKui_H.T_BP_Monster_MuXiaoKui_H",
+                                        "price":  60000,
+                                        "weight":  1
+                                    },
+                    "mu_xiao_kui_p2":  {
+                                           "pool":  "bosses",
+                                           "icon":  "/Game/PBZContent/UI/InGame/Literature/Gallery/T_BP_Monster_MuXiaoKui_P2_H.T_BP_Monster_MuXiaoKui_P2_H",
+                                           "price":  60000,
+                                           "weight":  1
+                                       },
+                    "yuu":  {
+                                "pool":  "bosses",
+                                "icon":  "/Game/PBZContent/UI/InGame/Literature/Gallery/T_BP_Monster_Yuu_H.T_BP_Monster_Yuu_H",
+                                "price":  40000,
+                                "weight":  1
+                            },
+                    "tie_gui":  {
+                                    "pool":  "bosses",
+                                    "icon":  "/Game/PBZContent/UI/InGame/Literature/Gallery/T_BP_Monster_TieGui_H.T_BP_Monster_TieGui_H",
+                                    "price":  40000,
+                                    "weight":  1
+                                },
+                    "gui_chai_red":  {
+                                         "pool":  "bosses",
+                                         "icon":  "/Game/PBZContent/UI/InGame/Literature/Gallery/T_BP_Monster_GuiChai_Red_H.T_BP_Monster_GuiChai_Red_H",
+                                         "price":  40000,
+                                         "weight":  1
+                                     },
+                    "gui_chai_red_p2":  {
+                                            "pool":  "bosses",
+                                            "icon":  "/Game/PBZContent/UI/InGame/Literature/Gallery/T_BP_Monster_GuiChai_Red_P2_H.T_BP_Monster_GuiChai_Red_P2_H",
+                                            "price":  60000,
+                                            "weight":  1
+                                        },
+                    "gui_chai_yellow_mo_dao":  {
+                                                   "pool":  "bosses",
+                                                   "icon":  "/Game/PBZContent/UI/InGame/Literature/Gallery/T_BP_Monster_GuiChai_Yellow_MoDao_H.T_BP_Monster_GuiChai_Yellow_MoDao_H",
+                                                   "price":  60000,
+                                                   "weight":  1
+                                               },
+                    "gui_chai_yellow_shuang_gou":  {
+                                                       "pool":  "bosses",
+                                                       "icon":  "/Game/PBZContent/UI/InGame/Literature/Gallery/T_BP_Monster_GuiChai_Yellow_ShuangGou_H.T_BP_Monster_GuiChai_Yellow_ShuangGou_H",
+                                                       "price":  60000,
+                                                       "weight":  1
+                                                   },
+                    "huo_dao_dui_zhang":  {
+                                              "pool":  "bosses",
+                                              "icon":  "/Game/PBZContent/UI/InGame/Literature/Gallery/T_BP_Monster_HuoDaoDuiZhang_H.T_BP_Monster_HuoDaoDuiZhang_H",
+                                              "price":  60000,
+                                              "weight":  1
+                                          },
+                    "wu_xuan":  {
+                                    "pool":  "bosses",
+                                    "icon":  "/Game/PBZContent/UI/InGame/Literature/Gallery/T_BP_Monster_WuXuan_H.T_BP_Monster_WuXuan_H",
+                                    "price":  60000,
+                                    "weight":  1
+                                },
+                    "gu_wan_yue":  {
+                                       "pool":  "bosses",
+                                       "icon":  "/Game/PBZContent/UI/InGame/Literature/Gallery/T_BP_Monster_GuWanYue_H.T_BP_Monster_GuWanYue_H",
+                                       "price":  60000,
+                                       "weight":  1
+                                   },
+                    "maddoctor_elite":  {
+                                            "pool":  "bosses",
+                                            "icon":  "/Game/PBZContent/UI/InGame/Literature/Gallery/T_BP_Monster_Maddoctor_Elite_H.T_BP_Monster_Maddoctor_Elite_H",
+                                            "price":  40000,
+                                            "weight":  1
+                                        },
+                    "you_long_second_brother":  {
+                                                    "pool":  "bosses",
+                                                    "icon":  "/Game/PBZContent/UI/InGame/Literature/Gallery/T_BP_Monster_YouLong_SecondBrother_H.T_BP_Monster_YouLong_SecondBrother_H",
+                                                    "price":  60000,
+                                                    "weight":  1
+                                                },
+                    "qi_shu_lei":  {
+                                       "pool":  "bosses",
+                                       "icon":  "/Game/PBZContent/UI/InGame/Literature/Gallery/T_BP_Monster_QiShu_Lei_H.T_BP_Monster_QiShu_Lei_H",
+                                       "price":  60000,
+                                       "weight":  1
+                                   },
+                    "chang_hong_spear":  {
+                                             "pool":  "bosses",
+                                             "icon":  "/Game/PBZContent/UI/InGame/Literature/Gallery/T_BP_Monster_ChangHong_Spear_H.T_BP_Monster_ChangHong_Spear_H",
+                                             "price":  60000,
+                                             "weight":  1
+                                         },
+                    "chang_hong_p2":  {
+                                          "pool":  "bosses",
+                                          "icon":  "/Game/PBZContent/UI/InGame/Literature/Gallery/T_BP_Monster_ChangHong_P2_H.T_BP_Monster_ChangHong_P2_H",
+                                          "price":  60000,
+                                          "weight":  1
+                                      },
+                    "lion_dancer":  {
+                                        "pool":  "bosses",
+                                        "icon":  "/Game/PBZContent/UI/InGame/Literature/Gallery/T_BP_Monster_LionDancer_H.T_BP_Monster_LionDancer_H",
+                                        "price":  60000,
+                                        "weight":  1
+                                    },
+                    "lion_dancer_p2":  {
+                                           "pool":  "bosses",
+                                           "icon":  "/Game/PBZContent/UI/InGame/Literature/Gallery/T_BP_Monster_LionDancer_P2_H.T_BP_Monster_LionDancer_P2_H",
+                                           "price":  60000,
+                                           "weight":  0
+                                       },
+                    "xiaoxue":  {
+                                    "pool":  "bosses",
+                                    "icon":  "/Game/PBZContent/UI/InGame/Literature/Gallery/T_BP_Monster_XiaoXue_H.T_BP_Monster_XiaoXue_H",
+                                    "price":  40000,
+                                    "weight":  1
+                                },
+                    "wan_jun_jin_gua":  {
+                                            "pool":  "bosses",
+                                            "icon":  "/Game/PBZContent/UI/InGame/Literature/Gallery/T_BP_Monster_WanJun_JinGua_H.T_BP_Monster_WanJun_JinGua_H",
+                                            "price":  60000,
+                                            "weight":  1
+                                        },
+                    "emei_sword_top":  {
+                                           "pool":  "bosses",
+                                           "icon":  "/Game/PBZContent/UI/InGame/Literature/Gallery/T_BP_Monster_EMei_Sword_Top_H.T_BP_Monster_EMei_Sword_Top_H",
+                                           "price":  60000,
+                                           "weight":  1
+                                       },
+                    "hua_shan_blue":  {
+                                          "pool":  "bosses",
+                                          "icon":  "/Game/PBZContent/UI/InGame/Literature/Gallery/T_BP_Monster_HuaShan_Blue_H.T_BP_Monster_HuaShan_Blue_H",
+                                          "price":  120000,
+                                          "weight":  1
+                                      },
+                    "hua_shan_jian_ou":  {
+                                             "pool":  "bosses",
+                                             "icon":  "/Game/PBZContent/UI/InGame/Literature/Gallery/T_BP_Monster_HuaShan_JianOu_H.T_BP_Monster_HuaShan_JianOu_H",
+                                             "price":  60000,
+                                             "weight":  1
+                                         },
+                    "wu_leng_shuang":  {
+                                           "pool":  "bosses",
+                                           "icon":  "/Game/PBZContent/UI/InGame/Literature/Gallery/T_BP_Monster_WuLengShuang_H.T_BP_Monster_WuLengShuang_H",
+                                           "price":  60000,
+                                           "weight":  1
+                                       },
+                    "yu_bi":  {
+                                  "pool":  "bosses",
+                                  "icon":  "/Game/PBZContent/UI/InGame/Literature/Gallery/T_BP_Monster_YuBi_H.T_BP_Monster_YuBi_H",
+                                  "price":  60000,
+                                  "weight":  1
+                              },
+                    "mob_man_elite":  {
+                                          "pool":  "bosses",
+                                          "icon":  "/Game/PBZContent/UI/InGame/Literature/Gallery/T_BP_Monster_MobMan_Elite_H.T_BP_Monster_MobMan_Elite_H",
+                                          "price":  40000,
+                                          "weight":  1
+                                      },
+                    "great_blade":  {
+                                        "pool":  "bosses",
+                                        "icon":  "/Game/PBZContent/UI/InGame/Literature/Gallery/T_BP_Monster_GreatBladeMan_H.T_BP_Monster_GreatBladeMan_H",
+                                        "price":  40000,
+                                        "weight":  1
+                                    },
+                    "yanyan":  {
+                                   "pool":  "bosses",
+                                   "icon":  "/Game/PBZContent/UI/InGame/Literature/Gallery/T_BP_Monster_YanYan_Club_H.T_BP_Monster_YanYan_Club_H",
+                                   "price":  40000,
+                                   "weight":  1
+                               },
+                    "jade_mask_man":  {
+                                          "pool":  "bosses",
+                                          "icon":  "/Game/PBZContent/UI/InGame/Literature/Gallery/T_BP_Monster_JadeMaskMan_H.T_BP_Monster_JadeMaskMan_H",
+                                          "price":  60000,
+                                          "weight":  1
+                                      },
+                    "mboss":  {
+                                  "pool":  "bosses",
+                                  "icon":  "/Game/PBZContent/UI/InGame/Literature/Gallery/T_BP_Monster_MBoss_H.T_BP_Monster_MBoss_H",
+                                  "price":  60000,
+                                  "weight":  1
+                              },
+                    "mboss_variants":  {
+                                           "pool":  "bosses",
+                                           "icon":  "/Game/PBZContent/UI/InGame/Literature/Gallery/T_BP_Monster_MBossVariants_H.T_BP_Monster_MBossVariants_H",
+                                           "price":  60000,
+                                           "weight":  1
+                                       },
+                    "gui_chai_cyan_shuang_yue":  {
+                                                     "pool":  "bosses",
+                                                     "icon":  "/Game/PBZContent/UI/InGame/Literature/Gallery/T_BP_Monster_GuiChai_Cyan_ShuangYue_H.T_BP_Monster_GuiChai_Cyan_ShuangYue_H",
+                                                     "price":  60000,
+                                                     "weight":  1
+                                                 },
+                    "qi_shu_du":  {
+                                      "pool":  "bosses",
+                                      "icon":  "/Game/PBZContent/UI/InGame/Literature/Gallery/T_BP_Monster_QiShu_Du_H.T_BP_Monster_QiShu_Du_H",
+                                      "price":  60000,
+                                      "weight":  1
+                                  },
+                    "hua_shan_red_troop_big_bro":  {
+                                                       "pool":  "bosses",
+                                                       "icon":  "/Game/PBZContent/UI/InGame/Literature/Gallery/T_BP_Monster_HuaShan_RedTroop_BigBro_H.T_BP_Monster_HuaShan_RedTroop_BigBro_H",
+                                                       "price":  120000,
+                                                       "weight":  1
+                                                   },
+                    "du_yan_boss":  {
+                                        "pool":  "bosses",
+                                        "icon":  "/Game/PBZContent/UI/InGame/Literature/Gallery/T_BP_Monster_DuYanBoss_H.T_BP_Monster_DuYanBoss_H",
+                                        "price":  60000,
+                                        "weight":  1
+                                    },
+                    "you_long_harpoon":  {
+                                             "pool":  "bosses",
+                                             "icon":  "/Game/PBZContent/UI/InGame/Literature/Gallery/T_BP_Monster_YouLong_Harpoon_H.T_BP_Monster_YouLong_Harpoon_H",
+                                             "price":  60000,
+                                             "weight":  1
+                                         },
+                    "yan_qian_sui":  {
+                                         "pool":  "bosses",
+                                         "icon":  "/Game/PBZContent/UI/InGame/Literature/Gallery/T_BP_Monster_YanQianSui_H.T_BP_Monster_YanQianSui_H",
+                                         "price":  60000,
+                                         "weight":  1
+                                     },
+                    "ying_mei_red_shadow_bone_blade":  {
+                                                           "pool":  "bosses",
+                                                           "icon":  "/Game/PBZContent/UI/InGame/Literature/Gallery/T_BP_Monster_YingMei_RedShadowBoneBlade_H.T_BP_Monster_YingMei_RedShadowBoneBlade_H",
+                                                           "price":  60000,
+                                                           "weight":  1
+                                                       },
+                    "female_vessel_yu_ding":  {
+                                                  "pool":  "bosses",
+                                                  "icon":  "/Game/PBZContent/UI/InGame/Literature/Gallery/T_BP_Monster_FemaleVessel_YuDing_H.T_BP_Monster_FemaleVessel_YuDing_H",
+                                                  "price":  60000,
+                                                  "weight":  1
+                                              },
+                    "lei_dang":  {
+                                     "pool":  "bosses",
+                                     "icon":  "/Game/PBZContent/UI/InGame/Literature/Gallery/T_BP_Monster_LeiDang_H.T_BP_Monster_LeiDang_H",
+                                     "price":  60000,
+                                     "weight":  1
+                                 },
+                    "lei_dang_p2":  {
+                                        "pool":  "bosses",
+                                        "icon":  "/Game/PBZContent/UI/InGame/Literature/Gallery/T_BP_Monster_LeiDang_P2_H.T_BP_Monster_LeiDang_P2_H",
+                                        "price":  60000,
+                                        "weight":  1
+                                    },
+                    "feng_xue_dao_ke":  {
+                                            "pool":  "bosses",
+                                            "icon":  "/Game/PBZContent/UI/InGame/Literature/Gallery/T_BP_Monster_FengXueDaoKe_H.T_BP_Monster_FengXueDaoKe_H",
+                                            "price":  60000,
+                                            "weight":  1
+                                        },
+                    "yu_cong_p1":  {
+                                       "pool":  "bosses",
+                                       "icon":  "/Game/PBZContent/UI/InGame/Literature/Gallery/T_BP_Monster_YuCong_P1_H.T_BP_Monster_YuCong_P1_H",
+                                       "price":  60000,
+                                       "weight":  1
+                                   },
+                    "yu_cong_wu_li":  {
+                                          "pool":  "bosses",
+                                          "icon":  "/Game/PBZContent/UI/InGame/Literature/Gallery/T_BP_Monster_YuCong_WuLi_H.T_BP_Monster_YuCong_WuLi_H",
+                                          "price":  40000,
+                                          "weight":  1
+                                      },
+                    "yu_cong_bing":  {
+                                         "pool":  "bosses",
+                                         "icon":  "/Game/PBZContent/UI/InGame/Literature/Gallery/T_BP_Monster_YuCong_Bing_H.T_BP_Monster_YuCong_Bing_H",
+                                         "price":  40000,
+                                         "weight":  1
+                                     },
+                    "yu_cong_hun_dun":  {
+                                            "pool":  "bosses",
+                                            "icon":  "/Game/PBZContent/UI/InGame/Literature/Gallery/T_BP_Monster_YuCong_HunDun_H.T_BP_Monster_YuCong_HunDun_H",
+                                            "price":  40000,
+                                            "weight":  1
+                                        },
+                    "power_man":  {
+                                      "pool":  "bosses",
+                                      "icon":  "/Game/PBZContent/UI/InGame/Literature/Gallery/T_BP_Monster_PowerMan_H.T_BP_Monster_PowerMan_H",
+                                      "price":  60000,
+                                      "weight":  1
+                                  },
+                    "power_man_p2":  {
+                                         "pool":  "bosses",
+                                         "icon":  "/Game/PBZContent/UI/InGame/Literature/Gallery/T_BP_Monster_PowerMan_P2_H.T_BP_Monster_PowerMan_P2_H",
+                                         "price":  60000,
+                                         "weight":  1
+                                     },
+                    "meng_hua":  {
+                                     "pool":  "bosses",
+                                     "icon":  "/Game/PBZContent/UI/InGame/Literature/Gallery/T_BP_Monster_MengHua_H.T_BP_Monster_MengHua_H",
+                                     "price":  120000,
+                                     "weight":  1
+                                 },
+                    "zuo_shang_ending":  {
+                                             "pool":  "bosses",
+                                             "icon":  "/Game/PBZContent/UI/InGame/Literature/Gallery/T_BP_Monster_ZuoShang_Ending_H.T_BP_Monster_ZuoShang_Ending_H",
+                                             "price":  120000,
+                                             "weight":  1
+                                         },
+                    "zuo_shang_p2":  {
+                                         "pool":  "bosses",
+                                         "icon":  "/Game/PBZContent/UI/InGame/Literature/Gallery/T_BP_Monster_ZuoShang_P2_H.T_BP_Monster_ZuoShang_P2_H",
+                                         "price":  120000,
+                                         "weight":  1
+                                     }
+                }
+}

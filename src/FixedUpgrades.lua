@@ -81,7 +81,7 @@ function Fixed.capture_resources(player)
         local binding = resource_effect(name)
         local set = component:GetAttributeSet(binding.attribute.AttributeOwner)
         assert(Native.valid(set), Locale.text('原生资源属性集尚未初始化: ', 'Native resource attribute set has not been initialized: ') .. name)
-        result[#result + 1] = {name = name, current = set[name].CurrentValue}
+        result[#result + 1] = {name = name, base = set[name].BaseValue, current = set[name].CurrentValue}
     end
     return result
 end
@@ -92,11 +92,17 @@ function Fixed.restore_resources(player, snapshot)
         local binding = resource_effect(saved.name)
         local set = component:GetAttributeSet(binding.attribute.AttributeOwner)
         assert(Native.valid(set), Locale.text('原生资源属性集已失效: ', 'Native resource attribute set is no longer valid: ') .. binding.name)
-        local target = math.min(saved.current, set[binding.name .. '_Max'].CurrentValue)
+        -- Capture snapshots restore the base value: an override writes the base, after
+        -- which active additive/multiplicative modifiers rebuild the current value.
+        -- Overriding the current value instead would count those modifiers twice.
+        -- Ad-hoc callers (GM, allies) pass only 'current' and keep the old meaning.
+        local from_base = saved.base ~= nil
+        local target = math.min(from_base and saved.base or saved.current, set[binding.name .. '_Max'].CurrentValue)
         -- Pass the original native struct intact; AttributeUtils applies the game's GAS override effect.
         -- Never write FGameplayAttributeData.CurrentValue/BaseValue directly.
         attributes():ModifyCharacterAttributeValue(player, binding.attribute, 3, target)
-        assert(math.abs(set[binding.name].CurrentValue - target) < 0.001, Locale.text('原生资源恢复失败: ', 'Native resource restoration failed: ') .. binding.name)
+        local actual = from_base and set[binding.name].BaseValue or set[binding.name].CurrentValue
+        assert(math.abs(actual - target) < 0.001, Locale.text('原生资源恢复失败: ', 'Native resource restoration failed: ') .. binding.name)
     end
 end
 

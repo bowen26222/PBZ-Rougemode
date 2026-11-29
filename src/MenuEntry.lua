@@ -1,4 +1,5 @@
 local Native = require('Native')
+local NativeInput = require('NativeInput')
 local Locale = require('Locale')
 local MenuEntry = {}
 local menu_state = nil
@@ -68,21 +69,12 @@ local function reorder_group(menu, button)
     -- this live group's order, so only the new button needs explicit rules.
     button:SetNavigationRuleExplicit(2, last)
     button:SetNavigationRuleExplicit(3, first)
+    return group
 end
-
-
--- The Puerts bridge receives OnButtonBaseClicked, including CommonUI's gamepad
--- activation path. HandleButtonClicked is only an internal mouse-button thunk.
-RegisterHook('/Script/ProjectPBZ.PBZSaveLoadSubsystem:RecordFiredDelegateForTest', function(_, slot)
-    local path = Native.name(slot:get()):match('^PBZRogue%.UI%.Menu|(.*)$')
-    local state = menu_state
-    if not path or not state or state.entering or state.pending
-        or path ~= state.path then return end
-    state.pending = true
-end)
 
 -- Drop references before the start-menu level is unloaded.
 function MenuEntry.release()
+    if menu_state and menu_state.unwatch then menu_state.unwatch() end
     menu_state = nil
 end
 
@@ -94,6 +86,7 @@ function MenuEntry.dispatch_pending()
     state.pending = false
     if state.entering or not valid(state.menu) or not state.menu:IsActivated()
         or not valid(state.button) or not state.button:GetIsEnabled() then return false end
+    if not Native.same(state.router:GetActiveWidget(), state.menu) then return false end
     state.entering = true
     local ok, message = xpcall(function() state.on_enter(state.menu) end, debug.traceback)
     if menu_state == state then state.entering = false end
@@ -107,6 +100,7 @@ function MenuEntry.install(menu, on_enter)
     local state = menu_state
     local created = false
     if not state or not same(state.menu, menu) or not valid(state.button) then
+        MenuEntry.release()
         local source = menu.NewGame
         local panel = source:GetParent()
         assert(valid(panel), 'Native menu button container is unavailable')
@@ -119,7 +113,7 @@ function MenuEntry.install(menu, on_enter)
         button:SetIsFocusable(true)
         button:SetVisibility(0)
         state = {menu = menu, button = button, on_enter = on_enter, entering = false,
-            path = Native.name(Native.cdo('/Script/Engine.Default__KismetSystemLibrary'):GetPathName(button))}
+            router = Native.subsystem(menu, '/Script/ProjectPBZ.PBZUIActionRouterBase')}
         menu_state = state
         created = true
     end
@@ -131,7 +125,17 @@ function MenuEntry.install(menu, on_enter)
         state.language = language
     end
     move_to_top(state.button:GetParent(), state.button)
-    reorder_group(menu, state.button)
+    local group = reorder_group(menu, state.button)
+    if not same(state.group, group) then
+        if state.unwatch then state.unwatch() end
+        state.group = group
+        state.unwatch = NativeInput.watch(group, function(button)
+            if menu_state == state and not state.entering and not state.pending
+                and same(button, state.button) and Native.same(state.router:GetActiveWidget(), menu) then
+                state.pending = true
+            end
+        end)
+    end
     if created then state.button:SetFocus() end
     return state.button
 end

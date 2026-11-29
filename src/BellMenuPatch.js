@@ -102,10 +102,11 @@
                     button.RedPointBox.SetVisibility(UE.ESlateVisibility.Collapsed);
             }
             this.pbzRogueButtonHandlers = [];
-            // Screen order is 下一波 → 商店 → 人物升级 → 重开本局 → 返回.
-            const entries = [[this.TeleportBtn, localized("下一波", "Next Wave"), "Next"],
-                [this.ShopButton, localized("商店", "Shop"), "Shop"],
-                [this.AbilityCultivation, localized("人物升级", "Character Upgrades"), "Skills"],
+            // Keep native widget slots; assign actions in screen/navigation order.
+            // 商店 → 人物升级 → 下一波 → 重开本局 → 返回.
+            const entries = [[this.TeleportBtn, localized("商店", "Shop"), "Shop"],
+                [this.ShopButton, localized("人物升级", "Character Upgrades"), "Skills"],
+                [this.AbilityCultivation, localized("下一波", "Next Wave"), "Next"],
                 [this.ManualSave, localized("重开本局", "Restart Run"), "Restart"],
                 [this.CloseBtn, localized("返回", "Back"), "Closed"]];
             for (const [button, label, action] of entries) {
@@ -162,8 +163,8 @@
     prototype.BP_GetDesiredFocusTarget = function() {
         if (!owner(this))
             return originalFocusTarget.call(this);
-        // Native focus selection also collapses TeleportBtn when travel is
-        // disabled. Here it means Next Wave, which has no story travel gate.
+        // Native focus selection can collapse the first slot behind a story
+        // travel gate. In this menu it is Shop, always available.
         if (this.lastFocusedButton && UE.PBZBlueprintFunctionLibrary.CanFocusToWidget(this.lastFocusedButton))
             return this.lastFocusedButton;
         return this.TeleportBtn;

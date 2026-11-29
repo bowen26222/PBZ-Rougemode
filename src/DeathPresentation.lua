@@ -1,25 +1,13 @@
 local Native = require('Native')
-local Locale = require('Locale')
+-- Observe the native vanish sequence; never drive it or assume a compiled
+-- Blueprint entry offset. LatentActionInfo names the continuation at runtime.
 local DeathPresentation = {}
 DeathPresentation.__index = DeathPresentation
-local active, watcher_class_path
-local hooks_installed, serial = false, 0
+local active, hooks_installed
 local npc_path = '/Game/RenewalContent/Prototypes/Character/BP_RenewalNPC.BP_RenewalNPC_C'
 
-RegisterHook('/Script/ProjectPBZ.PBZSaveLoadSubsystem:RecordFiredDelegateForTest', function(_, slot)
-    local event, token = Native.name(slot:get()):match('^PBZRogue%.UI%.(Dissolve[^|]+)|(.*)$')
-    if event == 'DissolveClass' then watcher_class_path = token; return end
-    local owner = active
-    local effect = owner and owner.effects[token]
-    if not effect then return end
-    if event == 'DissolveBound' then effect.bound = true
-    elseif event == 'DissolveFinished' then owner:finish(token) end
-end)
-
 function DeathPresentation.new(battle)
-    assert(watcher_class_path, Locale.text('原生消散完成桥未加载；请完整更新模组后重新启动游戏', 'The native dissolve completion bridge is not loaded. Fully update the mod and restart the game.'))
-    local self = setmetatable({battle = battle, waiting = {}, effects = {}, components = {},
-        watcher_class = Native.load_class(watcher_class_path),
+    local self = setmetatable({battle = battle, waiting = {}, effects = {},
         mesh_class = Native.load_class('/Script/Engine.SkeletalMeshComponent'),
         socket_interface = Native.load_class('/Script/SGameUtils.SocketComponentHolder'),
         system = Native.cdo('/Script/Engine.Default__KismetSystemLibrary'),
@@ -27,15 +15,27 @@ function DeathPresentation.new(battle)
         main_slot = {TagName = FName('Weapon.Slot.Main')}}, DeathPresentation)
     active = self
     if not hooks_installed then
-        -- Blueprint RegisterHook's second callback is POST-only. Native latent
-        -- entry 842 synchronously spawns all body/weapon death systems, then returns.
-        -- This offset is limited to the executable/build pinned by main.lua.
+        RegisterHook(npc_path .. ':SetRayTracingOnDied', function(context)
+            local owner, pawn = active, context:get()
+            local member = owner and Native.valid(pawn) and owner.battle.members[pawn:GetAddress()]
+            if member then owner:arm(member); member.await_vanish_delay = not pawn.DisableDeathDissol end
+        end)
+        RegisterHook('/Script/Engine.KismetSystemLibrary:Delay', function(_, world, _, latent)
+            local owner, pawn = active, world:get()
+            local member = owner and Native.valid(pawn) and owner.battle.members[pawn:GetAddress()]
+            if not member or not member.await_vanish_delay then return end
+            local info = latent:get()
+            if Native.name(info.ExecutionFunction) == 'ExecuteUbergraph_BP_RenewalNPC' then
+                member.vanish_continuation = info.Linkage
+                member.await_vanish_delay = nil
+            end
+        end)
         RegisterHook(npc_path .. ':ExecuteUbergraph_BP_RenewalNPC', function(context, entry)
-            if entry:get() ~= 842 then return end
             local owner, pawn = active, context:get()
             if not owner or not Native.valid(pawn) then return end
             local member = owner.battle.members[pawn:GetAddress()]
-            if member then
+            if member and member.vanish_continuation == entry:get() then
+                member.vanish_continuation = nil
                 local ok, message = xpcall(function() owner:spawn_complete(member) end, debug.traceback)
                 if not ok then owner.error = message end
             end
@@ -55,32 +55,12 @@ end
 
 function DeathPresentation:cancel(member)
     self.waiting[member] = nil
-    member.presentation_started = nil
-    -- Previously emitted particles still finish naturally. Their tokens cannot
-    -- close the pending native spawn pass of a later death of the same pawn.
-end
-
-function DeathPresentation:finish(token)
-    local effect = self.effects[token]
-    if not effect then return end
-    effect.finished = true
-    self.effects[token] = nil
-    if self.components[effect.address] == token then self.components[effect.address] = nil end
-    if effect.watcher then Native.release(effect.watcher) end
+    member.presentation_started, member.await_vanish_delay, member.vanish_continuation = nil, nil, nil
 end
 
 function DeathPresentation:watch(component)
-    local address = component:GetAddress()
-    if self.components[address] then return end
-    serial = serial + 1
-    local token = 'PBZRogueDeath_' .. serial
-    local effect = {component = component, address = address}
-    self.effects[token], self.components[address] = effect, token
-    -- The Puerts UObject constructor binds OnSystemFinished synchronously, with
-    -- this exact component as Outer. No Lua FScriptDelegate or tick-time scan.
-    local watcher = StaticConstructObject(self.watcher_class, component, FName(token))
-    assert(Native.valid(watcher) and effect.bound, Locale.text('无法绑定原生消散完成事件', 'Could not bind the native dissolve completion event'))
-    if not effect.finished then effect.watcher = Native.retain(watcher) end
+    self.effects[component:GetAddress()] = {component = component, asset = component:GetAsset(),
+        parent = component:GetAttachParent()}
 end
 
 function DeathPresentation:scan(target, asset)
@@ -124,16 +104,18 @@ function DeathPresentation:complete()
     for member in pairs(self.waiting) do
         if not Native.valid(member.pawn) then self.waiting[member] = nil end
     end
-    for token, effect in pairs(self.effects) do
-        if not Native.valid(effect.component) then self:finish(token) end
+    for address, effect in pairs(self.effects) do
+        local component = effect.component
+        if not Native.valid(component) or not component:IsActive()
+            or not Native.same(component:GetAsset(), effect.asset)
+            or not Native.same(component:GetAttachParent(), effect.parent) then self.effects[address] = nil end
     end
     return next(self.waiting) == nil and next(self.effects) == nil
 end
 
 function DeathPresentation:clear()
     self.error = nil
-    for token in pairs(self.effects) do self:finish(token) end
-    self.waiting = {}
+    self.effects, self.waiting = {}, {}
 end
 
 function DeathPresentation:destroy()

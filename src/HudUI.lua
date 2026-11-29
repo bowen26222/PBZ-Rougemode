@@ -100,17 +100,28 @@ function HudUI.new(tree, canvas, art, font)
     -- Boss names sit below the dial, each on its own compact brush.
     -- All headings, labels and strips share the dial's horizontal center.
     self.boss_heading = self:text('', 15, dial.x - 12, 398, dial.size + 24, 28)
+    self.dial = dial
     self.boss_names, self.boss_rows = {}, {}
-    for index = 1, 2 do
-        local y = 430 + (index - 1) * 50
-        local brush = self:image('hud-boss-brush.png', dial.x, y, dial.size, 44)
-        local text, label = self:text('', 17, dial.x + 12, y + 5, dial.size - 24, 34, true)
-        self.boss_names[index] = text
-        self.boss_rows[index] = {brush = brush, label = label, y = y}
-        brush:SetVisibility(1)
-        label:SetVisibility(1)
-    end
+    self:_ensure_boss_row(1)
+    self:_ensure_boss_row(2)
     return self
+end
+
+-- The boss preview is a growable list: create a row per announced boss instead
+-- of reserving a fixed number of brushes.
+function HudUI:_ensure_boss_row(index)
+    local row = self.boss_rows[index]
+    if row then return row end
+    local dial = self.dial
+    local y = 430 + (index - 1) * 50
+    local brush = self:image('hud-boss-brush.png', dial.x, y, dial.size, 44)
+    local text, label = self:text('', 17, dial.x + 12, y + 5, dial.size - 24, 34, true)
+    self.boss_names[index] = text
+    row = {brush = brush, label = label, y = y}
+    self.boss_rows[index] = row
+    brush:SetVisibility(1)
+    label:SetVisibility(1)
+    return row
 end
 
 function HudUI:set_text(key, widget, value)
@@ -190,7 +201,8 @@ function HudUI:update(model)
         end
     end
     -- A cleared dial stays on this floor; its compact strips announce the next
-    -- planned floor instead. Missing second bosses never leave an empty brush.
+    -- planned floor instead. Every announced boss gets its own row; rows beyond
+    -- the current plan are hidden and reused when the list grows again.
     local names = preview_next
         and assert(model.next_boss_names, 'Cleared-floor HUD requires the next boss plan')
         or model.boss_names or {}
@@ -198,22 +210,25 @@ function HudUI:update(model)
         and string.format(Locale.text('第 %s 层首领预告', 'Floor %s bosses'),
             assert(model.next_floor, 'Cleared-floor HUD requires the next floor'))
         or Locale.text('本层首领', 'This floor’s bosses'))
-    for index = 1, 2 do
-        local name, key = names[index] or '', 'boss' .. index
-        if self.values[key] ~= name then
-            local row = self.boss_rows[index]
-            local visible = name ~= ''
-            if visible then
-                local width = math.min(dial.size, math.max(128, utf8.len(name) * 22 + 28))
-                local x = dial.x + (dial.size - width) * 0.5
-                row.brush.Slot:SetPosition({X = x, Y = row.y})
-                row.brush.Slot:SetSize({X = width, Y = 44})
-                row.label.Slot:SetPosition({X = x + 12, Y = row.y + 5})
-                row.label.Slot:SetSize({X = width - 24, Y = 34})
+    for index = 1, math.max(#names, #self.boss_rows) do
+        local name = names[index] or ''
+        local row = name ~= '' and self:_ensure_boss_row(index) or self.boss_rows[index]
+        if row then
+            local key = 'boss' .. index
+            if self.values[key] ~= name then
+                local visible = name ~= ''
+                if visible then
+                    local width = math.min(dial.size, math.max(128, utf8.len(name) * 22 + 28))
+                    local x = dial.x + (dial.size - width) * 0.5
+                    row.brush.Slot:SetPosition({X = x, Y = row.y})
+                    row.brush.Slot:SetSize({X = width, Y = 44})
+                    row.label.Slot:SetPosition({X = x + 12, Y = row.y + 5})
+                    row.label.Slot:SetSize({X = width - 24, Y = 34})
+                end
+                row.brush:SetVisibility(visible and 3 or 1)
+                row.label:SetVisibility(visible and 3 or 1)
+                self:set_text(key, self.boss_names[index], name)
             end
-            row.brush:SetVisibility(visible and 3 or 1)
-            row.label:SetVisibility(visible and 3 or 1)
-            self:set_text(key, self.boss_names[index], name)
         end
     end
 end

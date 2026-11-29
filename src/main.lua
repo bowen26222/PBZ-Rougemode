@@ -1,29 +1,14 @@
 local source = debug.getinfo(1, 'S').source:gsub('^@', ''):gsub('\\', '/')
 local mod_directory = assert(source:match('^(.*)/Scripts/main%.lua$'), 'Mod must be installed under Scripts/main.lua')
--- The supported build verifies both raw and CommonJS-wrapped scripts before
--- evaluating them. Adapt only this bundle's pinned records before JS startup.
-local adapter_path = mod_directory .. '/ScriptIntegrity.dll'
-local status_path = adapter_path .. '.status'
-local apply_integrity, adapter_error = package.loadlib(adapter_path, 'pbz_apply_script_integrity')
-assert(apply_integrity, 'Cannot load restricted script adapter: ' .. tostring(adapter_error))
-local status_file = assert(io.open(status_path, 'wb'), 'Cannot reset script adapter status')
-status_file:close()
-apply_integrity()
-status_file = assert(io.open(status_path, 'rb'), 'Script adapter status is missing')
-local adapter_status = status_file:read('*a')
-status_file:close()
-os.remove(status_path)
-assert(adapter_status:match('^ok[\r\n]*$'), 'Restricted script adapter refused: ' .. adapter_status)
-print('[PBZRogue] Restricted script integrity adapter ready (15 pinned scripts).\n')
 local MenuEntry = require('MenuEntry')
 local Native = require('Native')
 local Locale = require('Locale')
 local Run = require('Run')
 local Gm = require('Gm')
-local launcher = mod_directory .. '/StartIsolatedGame.ps1'
-local pending, run, isolated
+local ModeUI = require('ModeUI')
+local isolated = Run.is_isolated_process()
+local pending, run
 local failed_menu, launch_serial = nil, 0
-local auto_enter = true
 
 local function quoted_path(path)
     assert(not path:find('[%z\r\n"&|<>^%%!]'), 'Unsupported shell character in installation path')
@@ -42,16 +27,16 @@ local function launch_isolated(context, button)
     if pending then return end
     local project = Native.name(Native.cdo('/Script/Engine.Default__KismetSystemLibrary'):GetProjectDirectory()):gsub('\\', '/')
     local game_root = assert(project:match('^(.*)/ProjectPBZ/$'), 'Unexpected native project directory')
-    local file = assert(io.open(launcher, 'rb'), 'Isolated launcher is missing')
+    local launcher = game_root .. '/Launch-Endless-Trials.exe'
+    local file = assert(io.open(launcher, 'rb'), 'Launch-Endless-Trials.exe is missing from the game root; reinstall the complete mod package')
     file:close()
     launch_serial = launch_serial + 1
     local status_path = mod_directory .. '/launch-status-' .. os.time() .. '-' .. launch_serial .. '.txt'
-    local command = 'start "" /b powershell.exe -NoProfile -STA -ExecutionPolicy Bypass -File '
-        .. quoted_path(launcher) .. ' -GameRoot ' .. quoted_path(game_root)
+    local command = 'start "" /b ' .. quoted_path(launcher) .. ' -GameRoot ' .. quoted_path(game_root)
         .. ' -WaitForGameExit -ReadyFile ' .. quoted_path(status_path)
         .. ' -Language ' .. Locale.language()
     local ok, _, code = os.execute(command)
-    assert(ok and (code == nil or code == 0), 'Failed to start isolated-profile preparation')
+    assert(ok and (code == nil or code == 0), 'Cannot start Launch-Endless-Trials.exe; check the installation and security software')
     pending = {context = context, button = button, started = os.time(), status_path = status_path}
     if Native.valid(button) then
         button:SetIsEnabled(false)
@@ -86,7 +71,52 @@ local function update_pending()
             return
         end
     end
-    if os.time() - pending.started > 30 then cancel_pending('Independent launcher readiness timed out') end
+    if os.time() - pending.started > 30 then
+        cancel_pending('Independent launcher readiness timed out; check Launch-Endless-Trials.exe in the game root and whether security software blocked it')
+    end
+end
+
+if isolated then
+    ModeUI.setup()
+    -- First playable world can be ServerCheck, not the title. Request arena
+    -- travel as soon as the native prerequisites exist, without menu input.
+    local deadline = os.time() + 180
+    local presentation_configured = false
+    local startup
+    local saves_class = Native.load_class('/Script/ProjectPBZ.PBZSaveLoadSubsystem')
+    startup = LoopInGameThreadWithDelay(0, function()
+        local ok, message = xpcall(function()
+            local instance = FindFirstOf('PBZGameInstance')
+            if Native.valid(instance) then
+                local gameplay = Native.cdo('/Script/Engine.Default__GameplayStatics')
+                local controller = gameplay:GetPlayerController(instance, 0)
+                local pbz = Native.cdo('/Script/ProjectPBZ.Default__PBZBlueprintFunctionLibrary')
+                if Native.valid(controller) and pbz:IsGameWorld(controller)
+                    and Native.same(gameplay:GetGameInstance(controller), instance)
+                    and Native.valid(Native.cdo('/Script/CommonGame.Default__CommonUIExtensions'):GetLocalPlayerFromController(controller)) then
+                    if not presentation_configured then
+                        ModeUI.configure_startup(controller)
+                        presentation_configured = true
+                    end
+                    local library = Native.cdo('/Script/Engine.Default__SubsystemBlueprintLibrary')
+                    local saves = library:GetGameInstanceSubsystem(controller, saves_class)
+                    if Native.valid(saves) and saves:IsSummaryCacheReady() then
+                        run = Run.new(mod_directory)
+                        print('[PBZRogue] Direct startup from ' .. Native.name(gameplay:GetCurrentLevelName(controller, true)) .. '\n')
+                        run:begin(controller)
+                        CancelDelayedAction(startup)
+                        return
+                    end
+                end
+            end
+            assert(os.time() < deadline, 'No live local world with an initialized native save index')
+        end, debug.traceback)
+        if not ok then
+            CancelDelayedAction(startup)
+            show_error(nil, message)
+            if run then pcall(run.fail, run, message) end
+        end
+    end)
 end
 
 -- Keep Lua execution on the game thread. The pinned loader does not serialize
@@ -100,44 +130,33 @@ LoopInGameThreadWithDelay(250, function()
     local dispatched, result = xpcall(MenuEntry.dispatch_pending, debug.traceback)
     if not dispatched then show_error(nil, result); return end
     if result then return end
-    if isolated == nil then isolated = Run.is_isolated_process() end
-    local menu = FindFirstOf('WB_StartMenu_V2_C')
-    if isolated and run and run.returned_to_menu then
-        local ok, message = xpcall(function() run:tick(run.instance) end, debug.traceback)
-        if not ok then run:fail(message) end
-    end
-    if isolated and run and run.phase ~= 'menu' then
+    if isolated and run and run.phase ~= 'menu' and run.phase ~= 'resume_ready' then
         local gm_ok, gm_message = pcall(Gm.tick, run)
-        if not gm_ok then print('[PBZRogue] GM bridge error: ' .. tostring(gm_message) .. '\n') end
+        if not gm_ok then print('[PBZRogue] GM menu error: ' .. tostring(gm_message) .. '\n') end
     end
-    if isolated and run and run.phase ~= 'menu' then
-        local context = run.instance or (Native.valid(menu) and menu) or FindFirstOf('PBZGameInstance')
-        local ok, message = xpcall(function() run:tick(context) end, debug.traceback)
+    if isolated then
+        if not run then return end
+        local ok, message = xpcall(function() run:tick(run.instance) end, debug.traceback)
         if not ok then
             local displayed, display_error = pcall(run.fail, run, message)
             if not displayed then print('[PBZRogue] Failure display: ' .. tostring(display_error) .. '\n') end
         end
-        return
     end
+    if isolated and not run.returned_to_menu then return end
+    local menu = FindFirstOf('WB_StartMenu_V2_C')
     if not Native.valid(menu) or not menu:IsActivated() then return end
     if failed_menu == menu:GetAddress() then return end
     local ok, message = pcall(function()
         if isolated then
-            run = run or Run.new(mod_directory)
             local button
             button = MenuEntry.install(menu, function(active_menu)
                 if run.phase ~= 'menu' then return end
-                local entered, message = pcall(run.returned_to_menu and run.resume_from_menu or run.begin, run, active_menu)
+                local entered, message = pcall(run.resume_from_menu, run, active_menu)
                 if not entered then show_error(button, message) end
             end)
             if run.phase == 'menu' then
-                local resume = run.returned_to_menu and run.saves:has_checkpoint()
-                    or (not run.returned_to_menu and require('RunSave').is_resume())
+                local resume = run.saves:has_checkpoint()
                 button:SetButtonText(Native.text(resume and Locale.text('无尽修炼 · 继续独立存档', 'Endless Trials · Resume Isolated Save') or Locale.text('无尽修炼 · 独立新局', 'Endless Trials · New Isolated Run')))
-                if auto_enter then
-                    auto_enter = false
-                    run:begin(menu)
-                end
             end
         else
             local button

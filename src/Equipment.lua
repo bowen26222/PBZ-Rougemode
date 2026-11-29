@@ -4,6 +4,7 @@ local English = require('EnglishNames')
 local SlotState = require('SlotState')
 local FixedUpgrades = require('FixedUpgrades')
 local Economy = require('Economy')
+local Rng = require('Rng')
 local Equipment = {}
 Equipment.__index = Equipment
 
@@ -29,7 +30,8 @@ end
 function Equipment.new(backpack, player, config, rng)
     assert(Native.valid(backpack) and Native.valid(player), Locale.text('装备系统需要有效原生背包和玩家', 'Equipment requires a valid native inventory and player'))
     return setmetatable({backpack = backpack, player = player, config = config, rng = rng,
-        slots = {}, offers = {}, icons = {}, serial = 0, fixed = FixedUpgrades.new(backpack, player, config)}, Equipment)
+        slots = {}, offers = {}, icons = {}, starting_random = {}, serial = 0,
+        fixed = FixedUpgrades.new(backpack, player, config)}, Equipment)
 end
 
 function Equipment:_info(kind, id)
@@ -351,14 +353,100 @@ function Equipment:_new_slot(kind, index, id, state)
     return slot
 end
 
-function Equipment:initialize()
+-- A random starting slot is rolled once per run and cached, so the loadout card
+-- and the equipment actually committed by initialize() always agree.
+function Equipment:_starting_weapon(loadout, index, entry, taken)
+    if entry.randomTiers == nil then return entry.id end
+    local key = loadout.id .. ':' .. index
+    local cached = self.starting_random[key]
+    if cached then return cached end
+    local wanted, rows = {}, {}
+    for _, tier in ipairs(entry.randomTiers) do wanted[tier] = true end
+    for _, id in ipairs(self.config.items.pools.weapons) do
+        local data = self.config.economy.items.weapons[id]
+        if data and wanted[data.tier] and (data.weight or 0) > 0 and not taken[id:lower()]
+            and self:_cap('weapons', id) >= entry.level then
+            rows[#rows + 1] = {weight = data.weight, value = id}
+        end
+    end
+    assert(#rows > 0, Locale.text('随机初始武器没有符合档位与等级的候选',
+        'No starting weapon matches the configured tiers and level'))
+    local id = Rng.new(Rng.mixed_seed(self.rng.state + index * 2654435761)):weighted(rows).value
+    self.starting_random[key] = id
+    return id
+end
+
+function Equipment:starting_loadouts()
+    local result = {}
+    for _, loadout in ipairs(self.config.items.loadouts) do
+        local model = {id = loadout.id, name = Locale.text(loadout.name, loadout.nameEn), weapons = {}, shadow = {}}
+        local taken = {}
+        for _, entry in ipairs(loadout.weapons) do
+            if entry and entry.id then taken[entry.id:lower()] = true end
+        end
+        for _, kind in ipairs({'weapons', 'shadow'}) do
+            for index, entry in ipairs(loadout[kind]) do
+                model[kind][index] = false
+                if entry then
+                    local id = kind == 'weapons' and self:_starting_weapon(loadout, index, entry, taken) or entry.id
+                    if kind == 'weapons' then taken[id:lower()] = true end
+                    assert(same_id(Native.name(self:_data(kind, id).ItemId), id), 'Invalid starting equipment: ' .. id)
+                    assert(entry.level <= self:_cap(kind, id), 'Starting equipment exceeds native level cap: ' .. id)
+                    assert(kind ~= 'shadow' or self:_player_shadow(id), 'Invalid starting Phantom Edge is not playable: ' .. id)
+                    model[kind][index] = {
+                        title = string.format(Locale.text('%s · %d级', '%s · Lv. %d'), self:_name(kind, id), entry.level),
+                        icon = self:_icon(kind, id, false),
+                        tooltip = {kind = kind, item = id, level = entry.level, soul = false, side = 'right'}
+                    }
+                end
+            end
+        end
+        result[#result + 1] = model
+    end
+    return result
+end
+
+function Equipment:initialize(loadout_id)
     assert(not self.initialized, Locale.text('装备已经初始化', 'Equipment is already initialized'))
-    local initial, b = self.config.items.initial, self.backpack
-    assert(#initial.weapons == 2, Locale.text('开局必须配置两把武器', 'Starting equipment must contain two weapons'))
+    local loadout
+    for _, candidate in ipairs(self.config.items.loadouts) do
+        if candidate.id == loadout_id then loadout = candidate; break end
+    end
+    assert(loadout, 'Select a configured starting loadout')
+    local initial, b = {
+        weapons = loadout.weapons, shadow = loadout.shadow,
+        medicine = self.config.items.initial.medicine, accessory = self.config.items.initial.accessory
+    }, self.backpack
+    local resolved, taken = {weapons = {}, shadow = {}, medicine = {}, accessory = {}}, {}
+    for _, entry in ipairs(loadout.weapons) do
+        if entry and entry.id then taken[entry.id:lower()] = true end
+    end
+    for _, kind in ipairs(groups) do
+        for index, entry in ipairs(initial[kind]) do
+            if weapon(kind) then
+                if entry then
+                    local id = kind == 'weapons' and self:_starting_weapon(loadout, index, entry, taken) or entry.id
+                    if kind == 'weapons' then taken[id:lower()] = true end
+                    resolved[kind][index] = id
+                else
+                    resolved[kind][index] = false
+                end
+            else
+                resolved[kind][index] = entry
+            end
+        end
+    end
     for _, kind in ipairs(groups) do
         assert(type(initial[kind]) == 'table' and type(self.config.items.pools[kind]) == 'table', Locale.text('缺少装备配置: ', 'Missing equipment configuration: ') .. kind)
-        for _, id in ipairs(initial[kind]) do
-            assert(same_id(Native.name(self:_data(kind, id).ItemId), id), Locale.text('装备分类与ItemId不符: ', 'Equipment category does not match ItemId: ') .. id)
+        for index, entry in ipairs(initial[kind]) do
+            if entry then
+                local id = resolved[kind][index]
+                assert(same_id(Native.name(self:_data(kind, id).ItemId), id), Locale.text('装备分类与ItemId不符: ', 'Equipment category does not match ItemId: ') .. id)
+                if weapon(kind) then
+                    assert(entry.level <= self:_cap(kind, id), 'Starting equipment exceeds native level cap: ' .. id)
+                    assert(kind ~= 'shadow' or self:_player_shadow(id), 'Starting Phantom Edge is not playable: ' .. id)
+                end
+            end
         end
     end
     -- Unequip first: entitlement accessories must lose their granted effects, not merely disappear from a Lua list.
@@ -387,17 +475,26 @@ function Equipment:initialize()
     self.fixed:initialize()
     assert(#initial.accessory <= b:GetCanAssembleAccessoryNum(), Locale.text('初始饰品超过原生可用栏位', 'Starting accessories exceed available native slots'))
     for _, kind in ipairs(groups) do
-        for index, id in ipairs(initial[kind]) do
-            local info = self:_obtain(kind, id)
-            info[levels[kind]] = baseline(kind)
-            if weapon(kind) then info.bAlreadySnapSoul = false end
-            self:_equip(kind, id, index - 1)
-            local actual = self:_state(kind, id)
-            assert(actual.level == baseline(kind) and not actual.soul, Locale.text('初始配装带入了额外强化', 'Starting equipment contains extra upgrades'))
-            self:_new_slot(kind, index - 1, id)
+        local selected
+        for index, entry in ipairs(initial[kind]) do
+            if entry then
+                local id = resolved[kind][index]
+                local level = weapon(kind) and entry.level or baseline(kind)
+                local info = self:_obtain(kind, id)
+                info[levels[kind]] = baseline(kind)
+                if weapon(kind) then info.bAlreadySnapSoul = false end
+                if level > baseline(kind) then self:_upgrade(kind, id, level - baseline(kind)) end
+                self:_equip(kind, id, index - 1)
+                local actual = self:_state(kind, id)
+                assert(actual.level == level and not actual.soul, Locale.text('初始配装强化不符', 'Starting equipment level does not match'))
+                self:_new_slot(kind, index - 1, id, SlotState.new(level, false))
+                selected = selected or index - 1
+            else
+                self:_new_slot(kind, index - 1, nil)
+            end
         end
+        if weapon(kind) and selected ~= nil then b:SetCurrentWeaponByIndex(selected, kind == 'weapons') end
     end
-    for index = #initial.shadow, 1 do self:_new_slot('shadow', index, nil) end
     for index = #initial.accessory, b:GetCanAssembleAccessoryNum() - 1 do self:_new_slot('accessory', index, nil) end
     for index = #initial.medicine, 1 do self:_new_slot('medicine', index, nil) end
     -- Starting resources are native defaults. Subsequent upgrades/replacements never refill them.
@@ -408,7 +505,9 @@ function Equipment:initialize()
     end
     b:RestoreShaqiWeaponBullet()
     for _, slot in ipairs(self.slots) do assert(self:_valid_slot(slot), Locale.text('初始原生装备栏与模式配装不一致: ', 'Starting native equipment does not match mode loadout: ') .. slot.key) end
-    assert(#Native.array(b:GetAllShaqiWeapons()) == #initial.shadow, Locale.text('初始影之武装背包未清空', 'Starting Phantom Edge inventory was not cleared'))
+    local shadow_count = 0
+    for _, entry in ipairs(initial.shadow) do if entry then shadow_count = shadow_count + 1 end end
+    assert(#Native.array(b:GetAllShaqiWeapons()) == shadow_count, Locale.text('初始影之武装背包未清空', 'Starting Phantom Edge inventory was not cleared'))
     self.initialized = true
     return true
 end

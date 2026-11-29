@@ -4,15 +4,55 @@ local English = require('EnglishNames')
 local Economy = require('Economy')
 local BossPhases = require('BossPhases')
 local Rng = require('Rng')
+local SpawnCounts = require('SpawnCounts')
 local BattleMusic = require('BattleMusic')
 local DeathPresentation = require('DeathPresentation')
 local HuaShan = require('HuaShanEncounter')
 local BossFreeze = require('BossFreeze')
+local MonsterTuning = require('MonsterTuning')
 local Battle = {}
 Battle.__index = Battle
 local current_battle
 local hooks_installed = false
 local npc_path = '/Game/RenewalContent/Prototypes/Character/BP_RenewalNPC.BP_RenewalNPC_C'
+
+local function actor_battle(pawn)
+    local battle = current_battle
+    if not battle or not Native.valid(pawn) then return nil end
+    if battle.members[pawn:GetAddress()] or battle:owns_group(pawn.MobGroup) then return battle end
+    return battle.assist_actors and battle.assist_actors:owner(pawn) or nil
+end
+
+local bihai_cleanup_hooked = false
+local function bind_bihai_cleanup(enemy)
+    if enemy.id ~= 'can_qu_bi_hai' or bihai_cleanup_hooked then return end
+    local root_class = Native.load_class(enemy.class)
+    local path = '/PBZCombatAsset/ActorData/Mobs/CanQu_BiHai/Ability/Passive/'
+        .. 'GA_CanQu_BiHai_CallSummonBiHai.GA_CanQu_BiHai_CallSummonBiHai_C'
+    local ability_class = Native.load_class(path)
+    -- Blueprint hooks are POST-only. Parent activation always installs the
+    -- native death listener, but latches this ability's false cleanup policy.
+    RegisterHook(path .. ':K2_ActivateAbility', function(context)
+        local ability = context:get()
+        if not Native.valid(ability) or not Native.same(ability:GetClass(), ability_class) then return end
+        local pawn = ability:GetAvatarActorFromActorInfo()
+        local battle = actor_battle(pawn)
+        if not battle or battle.cleaning or not battle:owns_group(pawn.MobGroup)
+            or not Native.same(pawn:GetClass(), root_class) then return end
+        -- Change this owner's instance, never the CDO or the shield-end tags.
+        -- The already-bound native callback reads the latched field on death.
+        ability.DestroySummonsOnDead = true
+        ability.bDestroySummonsOnDeadLatched = true
+        if not pawn:IsAlive() then
+            -- CheckOnStarted may have fired before this post-hook. Native
+            -- cancellation/cleanup includes pending requests and owner-local
+            -- summon bookkeeping, not just currently visible Stand actors.
+            battle.spawn_library:CancelPendingSummons(ability)
+            ability:DestroyAllSummons()
+        end
+    end)
+    bihai_cleanup_hooked = true
+end
 local npc_native_path = '/Script/ProjectPBZ.PBZCharacter_NPC'
 
 local function vector(value)
@@ -29,28 +69,21 @@ local function actors(world, class)
     return Native.array(result)
 end
 
-local function member_of(battle, owner)
-    return battle ~= nil and Native.valid(owner) and battle.members[owner:GetAddress()] ~= nil
-end
-
 -- Loot computed by an encounter NPC. Phase actors that never dispatched Init
 -- Level still resolve through their MobGroup, so their dust is suppressed too.
-local function owned_npc(battle, pawn)
-    if not member_of(battle, pawn) then
-        return battle ~= nil and Native.valid(pawn) and battle:owns_group(pawn.MobGroup)
-    end
-    return true
-end
 
 -- Native combat loot derives dust from the story loot table; our configured kill
--- reward replaces that dust for encounter members. UE4SS writes struct out
--- parameters in place (RemoteUnrealParam:set -> UScriptStruct __newindex), so
--- zeroing LootDust here leaves every other native loot entry (items, weapons,
--- medicines, accessories) untouched and never changes another actor's loot.
+-- reward replaces that dust for encounter members. The LootTotalData out
+-- parameter is a copy, so it only changes when written back through the
+-- parameter itself; every other native loot entry (items, weapons, medicines,
+-- accessories) stays untouched and no other actor's loot changes.
 local function suppress_loot_dust(total)
     local data = total:get()
     if not data:IsMappedToProperty() then return end
-    if data.LootDust > 0 then data.LootDust = 0 end
+    if not data.LootDust or data.LootDust <= 0 then return end
+    data.LootDust = 0
+    total:set(data)
+    assert(total:get().LootDust == 0, 'Native loot dust output was not writable')
 end
 
 local function sync_lion_area(self)
@@ -128,11 +161,17 @@ local function destroy_lion_area(self)
     self.lion_area, self.lion_area_box = nil, nil
 end
 
-function Battle.new(player, config, rng, origin, seed)
+function Battle.level_for_floor(config, floor)
+    local levels = config.floors.level
+    return (levels.byFloor and levels.byFloor[tostring(floor)])
+        or (levels.first + (floor - 1) * levels.perFloor)
+end
+
+function Battle.new(player, config, rng, origin, seed, assist_owner)
     assert(type(seed) == 'number' and seed == math.floor(seed), 'Battle run seed must be an integer')
     local self = setmetatable({player = player, config = config, rng = rng, seed = seed, origin = vector(origin),
         members = {}, spawned = {}, spawners = {}, classes = {}, pending = {}, groups = {}, boss_groups = {},
-        cleaning = false, active = false}, Battle)
+        cleaning = false, active = false, assist_owner = assist_owner}, Battle)
     self.npc_class = Native.load_class(npc_path)
     self.spawn_library = Native.cdo('/Script/SGameAI.Default__SGameAIFunctionLibrary')
     Native.load_class('/SGameAI/FunctionLibrary/BP_SGameAIFunctionLibrary.BP_SGameAIFunctionLibrary_C')
@@ -143,45 +182,64 @@ function Battle.new(player, config, rng, origin, seed)
     self.factions = Native.cdo('/Script/SGameCombatSystem.Default__FactionUtils')
     self.targeting = Native.subsystem(player, '/Script/SGameCombatSystem.TargetingWorldSubsystem')
     self.combat_target_tag = {TagName = FName('Targeting.Target.Combat')}
-    self.music = BattleMusic.new(player, config.music, seed)
-    self.presentation = DeathPresentation.new(self)
-    self.boss_freeze = BossFreeze.new(self)
-    current_battle = self
+    if not assist_owner then
+        self.music = BattleMusic.new(player, config.music, seed)
+        self.presentation = DeathPresentation.new(self)
+        self.boss_freeze = BossFreeze.new(self)
+        current_battle = self
+    end
     if not hooks_installed then
         RegisterHook(npc_path .. ':Init Level', function(context)
-            local battle, pawn = current_battle, context:get()
+            local pawn = context:get()
+            local battle = actor_battle(pawn)
             if not battle or not Native.valid(pawn) then return end
-            local member = battle.members[pawn:GetAddress()]
-            if not member and battle:owns_group(pawn.MobGroup) then
-                -- Boss summons join their owner's group without a configured
-                -- reward entry: they are tracked and cleaned, never paid.
-                member = {pawn = pawn, level = battle.level, dead = false,
-                    id = pawn:GetFullName(), group = pawn.MobGroup}
-                battle.members[pawn:GetAddress()] = member
-                battle.spawned[#battle.spawned + 1] = member
-            end
+            local member = battle:admit_member(pawn)
             if member then pawn.Level = member.level end
         end)
+        local actor_config_path = '/PBZCombatAsset/Prototypes/Config/PDA_ActorConfig.PDA_ActorConfig_C'
+        Native.load_class(actor_config_path)
+        -- Blueprint RegisterHook callbacks run after the function. Mutate only
+        -- its actor-specific output map, after native curves/difficulty, before
+        -- GAS and the shared-health-pool initializer consume those values.
+        RegisterHook(actor_config_path .. ':GetDefaultAttributes', function(_, actor, output)
+            local pawn = actor:get()
+            local active = current_battle
+            if not active or not Native.valid(pawn) or not pawn:IsA(active.npc_class) then return end
+            local battle = actor_battle(pawn)
+            if not battle or battle.assist_owner or battle.cleaning then return end
+            local member = battle:admit_member(pawn)
+            if member then MonsterTuning.initialize(battle, member, output:get()) end
+        end)
+        RegisterHook('/Script/SGameAI.MobGroup:AddRuntimeMember', function() end,
+            function(context, actor)
+                local pawn = actor:get()
+                local battle = current_battle
+                if not battle or battle.cleaning or not battle:owns_group(context:get())
+                    or not Native.valid(pawn) or not pawn:IsA(battle.npc_class) then return end
+                battle:admit_member(pawn, context:get())
+            end)
         RegisterHook(npc_path .. ':On Dead', function(context)
-            local battle, pawn = current_battle, context:get()
-            local member = battle and Native.valid(pawn) and battle.members[pawn:GetAddress()]
+            local pawn = context:get()
+            local battle = actor_battle(pawn)
+            local member = battle and battle.members[pawn:GetAddress()]
             if not member then return end
             member.dead = true
-            battle.presentation:arm(member)
+            if battle.presentation then battle.presentation:arm(member) end
             -- Death notifications arrive inside the native death dispatch; only
             -- queue the wallet write and flush it from Battle:remaining/clean.
             battle:queue_reward(member)
         end)
         RegisterHook(npc_path .. ':On Dead Cancel', function(context, end_states)
-            local battle, pawn = current_battle, context:get()
-            local member = battle and Native.valid(pawn) and battle.members[pawn:GetAddress()]
+            local pawn = context:get()
+            local battle = actor_battle(pawn)
+            local member = battle and battle.members[pawn:GetAddress()]
             if not member then return end
             -- This callback receives every state exit; native NPC logic only
             -- treats leaving CharacterState.Dead as a cancelled death.
             for _, state in ipairs(Native.array(end_states:get())) do
                 if Native.name(state.TagName) == 'CharacterState.Dead' then
                     member.dead = false
-                    battle.presentation:cancel(member)
+                    if battle.presentation then battle.presentation:cancel(member) end
                     battle:cancel_reward(member)
                     break
                 end
@@ -196,36 +254,22 @@ function Battle.new(player, config, rng, origin, seed)
             local ok, data = pcall(function() return value:get() end)
             return ok and data or nil
         end
-        local function is_object(value)
-            local object = value_of(value)
-            if type(object) ~= 'table' then return nil end
-            local ok, valid = pcall(Native.valid, object)
-            return ok and valid and object or nil
-        end
+        -- Native kill dust is replaced by the configured reward, so inside a run
+        -- every native loot-dust output is zeroed: arena kills all belong to the
+        -- encounter, and ownership probing is what silently let dust through.
         local function suppress_from_hook(context, ...)
-            local battle = current_battle
-            if not battle then return end
-            local total
+            if not current_battle then return end
             for _, value in ipairs({context, ...}) do
                 local data = value_of(value)
-                if type(data) == 'table' then
+                -- Struct out-parameters read back as UScriptStruct userdata, not
+                -- as tables; testing only for tables skipped every real call.
+                if data ~= nil and (type(data) == 'table' or type(data) == 'userdata') then
                     local ok, mapped = pcall(function()
                         return data.LootDust ~= nil and data:IsMappedToProperty()
                     end)
-                    if ok and mapped then total = value; break end
+                    if ok and mapped then suppress_loot_dust(value); return end
                 end
             end
-            if not total then return end
-            local owned = false
-            local self_object = is_object(context)
-            if self_object then owned = owned_npc(battle, self_object) end
-            if not owned then
-                for _, value in ipairs({...}) do
-                    local object = is_object(value)
-                    if object and owned_npc(battle, object) then owned = true; break end
-                end
-            end
-            if owned then suppress_loot_dust(total) end
         end
         RegisterHook(npc_native_path .. ':GetCombatLootDataBySelf', function() end,
             function(context, ...) suppress_from_hook(context, ...) end)
@@ -276,14 +320,30 @@ function Battle:owns_group(group)
     return false
 end
 
+function Battle:admit_member(pawn, group)
+    local member = self.members[pawn:GetAddress()]
+    if member then return member end
+    group = group or pawn.MobGroup
+    if self.cleaning or not self:owns_group(group) then return nil end
+    -- Includes boss summons and replacement bodies. Ownership, not world class
+    -- searches, prevents a story NPC or allied formation from being retuned.
+    member = {pawn = pawn, level = self.level, dead = false,
+        id = pawn:GetFullName(), group = group}
+    MonsterTuning.capture(self, member)
+    self.members[pawn:GetAddress()] = member
+    self.spawned[#self.spawned + 1] = member
+    return member
+end
+
 function Battle:new_group()
     local group = Native.retain(Native.construct('/Script/SGameAI.MobGroup', self.domain))
     self.groups[#self.groups + 1] = group
+    if self.assist_owner then self.assist_owner:register_group(self, group) end
     return group
 end
 
 function Battle:queue_reward(member)
-    if self.cleaning or not member.enemy or member.paid or member.pending then return end
+    if self.assist_owner or self.cleaning or not member.enemy or member.paid or member.pending then return end
     member.pending = true
     self.pending[#self.pending + 1] = member
 end
@@ -318,7 +378,7 @@ local function wave_size(config, pool, floor, wave_index, rng)
     assert(type(minimum) == 'number' and type(maximum) == 'number' and minimum % 1 == 0
         and maximum % 1 == 0 and minimum >= 1 and maximum >= minimum,
         string.format(Locale.text('经济表 %s 第 %d 波数量无效', 'Economy table has an invalid count for %s wave %d'), pool, index))
-    return minimum + rng:integer(maximum - minimum + 1) - 1
+    return SpawnCounts.draw(pool, minimum, maximum, rng)
 end
 
 local function eligible_enemies(config, pool, floor)
@@ -347,13 +407,14 @@ function Battle:set_custom_waves(custom)
 end
 
 function Battle:boss_preview(floor)
-    local language = Locale.language()
-    if self.boss_plan and self.boss_plan.floor == floor and self.boss_plan.language == language then return self.boss_plan end
+    local language, spawn_version = Locale.language(), SpawnCounts.version()
+    if self.boss_plan and self.boss_plan.floor == floor and self.boss_plan.language == language
+        and self.boss_plan.spawn_version == spawn_version then return self.boss_plan end
     local library = Native.cdo('/Script/ProjectPBZ.Default__PBZBlueprintFunctionLibrary')
     local texts = Native.cdo('/Script/Engine.Default__KismetTextLibrary')
     local custom = self.custom and self.custom.boss
     if custom then
-        local plan = {floor = floor, language = language, names = {}, enemies = custom, custom = true}
+        local plan = {floor = floor, language = language, names = {}, enemies = custom, custom = true, spawn_version = spawn_version}
         for index, enemy in ipairs(custom) do plan.names[index] = boss_name(library, texts, enemy, language) end
         self.boss_plan = plan
         return plan
@@ -365,7 +426,7 @@ function Battle:boss_preview(floor)
     local rng = Rng.new(seed)
     local candidates = eligible_enemies(self.config, 'bosses', floor)
     local count = wave_size(self.config, 'bosses', floor, 1, rng)
-    local plan = {floor = floor, language = language, names = {}, enemies = {}}
+    local plan = {floor = floor, language = language, names = {}, enemies = {}, spawn_version = spawn_version}
     for index = 1, count do
         local enemy = assert(Economy.choose(self.config, 'bosses', floor, candidates, rng),
             string.format(Locale.text('第 %d 层 bosses 池没有可抽取的敌人', 'Floor %d has no eligible enemies in the bosses pool'), floor))
@@ -451,7 +512,7 @@ function Battle:preload()
     -- Mob waves share this group; every boss needs its own group so group-keyed
     -- shared health pools stay separate.
     self.mob_group = self:new_group()
-    self:create_boundary()
+    if not self.assist_owner then self:create_boundary() end
 end
 
 function Battle:create_boundary()
@@ -552,6 +613,12 @@ function Battle:activate_member(member)
     -- not on AI.State.Combat, and clears that protection's faction override.
     assert(self.domain:IsActorInMobDomain(self.player), 'Player is outside the encounter domain')
     ai:OnActorEnterDomain(self.player)
+    if self.assist_owner then
+        self.assist_owner:activate_member(self, member)
+        self:register_combat_target(member)
+        member.combat_ready = true
+        return true
+    end
     -- Apply the encounter relationship after group activation, including NPCs
     -- created later by a boss. Init Level alone does not make those actors targets.
     member.faction:SetFactionRelationOverride(self.player, 2, true)
@@ -561,7 +628,9 @@ function Battle:activate_member(member)
         'Native lock-on hostility is not reciprocal: ' .. member.id)
     self.ai_library:ActivateAI(pawn, self.player)
     self.ai_library:ForceIntoCombat(pawn, self.player, self.player)
+    MonsterTuning.apply(self, member)
     self:register_combat_target(member)
+    if self.assist_actors then self.assist_actors:admit_enemy(member) end
     member.combat_ready = true
     return true
 end
@@ -571,6 +640,7 @@ end
 -- already be correct. Native SpawnAI also assigns the separate spawner interface
 -- before FinishActorSpawning; the deferred helper alone does not do that.
 function Battle:_spawn_native(class, transform, group, enemy, spawner)
+    if enemy.id == 'xiaoxue' then MonsterTuning.reserve_pool(self, group) end
     if not spawner then
         local spawner_class = Native.load_class('/SGameAI/Tools/Spawner/BP_AISpawner.BP_AISpawner_C')
         spawner = self.spawn_library:SpawnActorDeferred(self.player, spawner_class, transform, 2)
@@ -594,13 +664,11 @@ end
 
 function Battle:start(floor, wave_index)
     assert(not self.active, 'Cannot overlap combat waves')
-    local continue_mob_music = wave_index == 2 and self.wave == 1
+    local continue_mob_music = not self.assist_owner and wave_index == 2 and self.wave == 1
         and self.floor == floor and self.music.held
     self:clean()
     self.floor, self.wave = floor, wave_index
-    local levels = self.config.floors.level
-    self.level = (levels.byFloor and levels.byFloor[tostring(floor)])
-        or (levels.first + (floor - 1) * levels.perFloor)
+    self.level = self.assist_level or Battle.level_for_floor(self.config, floor)
     local wave = assert(self.config.floors.waves[wave_index],
         string.format(Locale.text('缺少第 %d 波配置', 'Missing configuration for wave %d'), wave_index))
     local pool = assert(wave.pool, string.format(Locale.text('第 %d 波缺少敌人池', 'Wave %d has no enemy pool'), wave_index))
@@ -644,8 +712,8 @@ function Battle:start(floor, wave_index)
             break -- Simultaneous flame lions share one native pole area.
         end
     end
-    self.music_plan, self.music_index = boss_wave and plan or nil, 1
-    if not continue_mob_music then
+    self.music_plan, self.music_index = not self.assist_owner and boss_wave and plan or nil, 1
+    if not self.assist_owner and not continue_mob_music then
         self.music:play(boss_wave and self.music:boss_track(plan[1].enemy.id)
             or self.music:mob_track())
     end
@@ -656,7 +724,7 @@ function Battle:start(floor, wave_index)
             blocked[entry.group] = true
         end
     end
-    for _, entry in ipairs(spawn_plan) do
+    for spawn_index, entry in ipairs(spawn_plan) do
         local class = self.classes[entry.enemy.id] or Native.load_class(entry.enemy.class)
         self.classes[entry.enemy.id] = class
         local capsule = class:GetCDO().CapsuleComponent
@@ -664,17 +732,18 @@ function Battle:start(floor, wave_index)
         local half_height = capsule:GetScaledCapsuleHalfHeight()
         local transform = entry.transform or {Rotation = {X = 0, Y = 0, Z = 0, W = 1}, Scale3D = {X = 1, Y = 1, Z = 1},
             Translation = {X = entry.location.X, Y = entry.location.Y, Z = entry.location.Z + half_height + 5}}
+        bind_bihai_cleanup(entry.enemy)
         local pawn = self:_spawn_native(class, transform, entry.group, entry.enemy, entry.spawner)
         assert(Native.valid(pawn), 'Native enemy spawn failed: ' .. entry.enemy.id)
         -- OnSpawnFromSpawner runs Init Level and may already register this
         -- owned-group actor; promote that entry rather than tracking it twice.
         local member = self.members[pawn:GetAddress()]
         if not member then
-            member = {pawn = pawn, level = self.level, dead = false, group = entry.group}
-            self.members[pawn:GetAddress()] = member
-            self.spawned[#self.spawned + 1] = member
+            member = assert(self:admit_member(pawn, entry.group), 'Native spawn has no owned encounter group')
         end
         member.id = entry.enemy.id
+        member.spawn_slot = spawn_index
+        if self.assist_owner then member.spawn_spawner = pawn:GetAISpawner() end
         if not entry.auxiliary then member.enemy, member.reward = entry.enemy, entry.enemy.reward end
         entry.member = member
         pawn.MobGroup = entry.group
@@ -838,6 +907,15 @@ end
 function Battle:enforce_boundary()
     local position = self.player:K2_GetActorLocation()
     local distance = distance_squared(position, self.origin)
+    if not self.lion_area and self.assist_actors then
+        for _, formation in ipairs(self.assist_actors.formations) do
+            if formation.battle.lion_area then
+                distance = (position.X - self.origin.X)^2 + (position.Y - self.origin.Y)^2
+                if position.Z < self.origin.Z - 1500 then distance = math.huge end
+                break
+            end
+        end
+    end
     if self.lion_area then
         -- Pole height alone must not teleport the player out of a valid jump.
         distance = (position.X - self.origin.X)^2 + (position.Y - self.origin.Y)^2
@@ -854,8 +932,9 @@ function Battle:clean()
     -- Rewards earned by real deaths are flushed before teardown; destroying
     -- actors afterwards can neither queue nor duplicate a payment.
     self.cleaning = true
-    self.boss_freeze:clear(false)
-    self.presentation:clear()
+    if self.assist_actors then self.assist_actors:rest() end
+    if self.boss_freeze then self.boss_freeze:clear(false) end
+    if self.presentation then self.presentation:clear() end
     self:flush_rewards()
     self.active = false
     for _, group in ipairs(self.groups) do
@@ -886,6 +965,7 @@ function Battle:clean()
     destroy_lion_area(self)
     self.spawners = {}
     self.members, self.spawned, self.pending = {}, {}, {}
+    self.monster_pool_tuning = nil
     for _, group in ipairs(self.groups) do
         if Native.valid(group) then group:ClearInvalidMembers() end
     end
@@ -895,11 +975,12 @@ function Battle:clean()
 end
 
 function Battle:destroy(world_ended)
-    if world_ended then self.boss_freeze:clear(true) end
+    if self.assist_actors then self.assist_actors:destroy(world_ended) end
+    if world_ended and self.boss_freeze then self.boss_freeze:clear(true) end
     if not world_ended then
         self:set_health_lock(false)
         self:clean()
-        self.music:stop(false)
+        if self.music then self.music:stop(false) end
         if Native.valid(self.domain) then self.domain:K2_DestroyActor() end
         if Native.valid(self.wall) then self.wall:K2_DestroyActor() end
     end
@@ -908,11 +989,69 @@ function Battle:destroy(world_ended)
     self.huashan_groups = nil
     self.active = false
     self.members, self.spawned, self.pending, self.spawners = {}, {}, {}, {}
-    self.presentation:destroy()
+    self.monster_pool_tuning = nil
+    if self.presentation then self.presentation:destroy() end
     for _, group in ipairs(self.groups) do Native.release(group) end
     self.groups, self.boss_groups = {}, {}
     self.mob_group, self.wall, self.domain = nil, nil, nil
     if current_battle == self then current_battle = nil end
+end
+
+function Battle:update_assist()
+    assert(self.assist_owner, 'Only persistent ally formations use this tick')
+    -- Native returns ordinary UObject references; UE4SS cannot unwrap RuntimeMembers' weak elements.
+    for _, group in ipairs(self.groups) do
+        if Native.valid(group) then
+            for _, pawn in ipairs(Native.array(group:GetAliveMemberPawns())) do
+                if Native.valid(pawn) and not self.members[pawn:GetAddress()] then
+                    local member = {pawn = pawn, level = self.level, dead = false,
+                        id = pawn:GetFullName(), group = group}
+                    self.members[pawn:GetAddress()] = member
+                    self.spawned[#self.spawned + 1] = member
+                end
+            end
+        end
+    end
+    -- Shared-health bosses can replace their anchor through the same native spawner.
+    -- Preserve the purchased slot identity, not the retired UObject address.
+    for _, member in ipairs(self.spawned) do
+        if not member.spawn_slot and not member.dead and Native.valid(member.pawn) then
+            local spawner = member.pawn:GetAISpawner()
+            if Native.valid(spawner) then
+                for _, previous in ipairs(self.spawned) do
+                    if previous.spawn_slot and Native.same(previous.spawn_spawner, spawner)
+                        and (previous.dead or not Native.valid(previous.pawn) or not previous.pawn:IsAlive()) then
+                        member.spawn_slot, member.spawn_spawner = previous.spawn_slot, spawner
+                        member.id, member.enemy = previous.id, previous.enemy
+                        previous.spawn_slot = nil
+                        break
+                    end
+                end
+            end
+        end
+    end
+    sync_lion_area(self)
+    local alive = 0
+    for _, member in ipairs(self.spawned) do
+        if not member.dead and Native.valid(member.pawn) then
+            if member.pawn:IsAlive() then
+                if member.enemy and member.enemy.id == 'zuo_shang' then
+                    BossPhases.prepare(member.pawn, member.enemy, member.group)
+                end
+                self:_recover_member(member)
+                self:activate_member(member)
+                alive = alive + 1
+            else
+                member.dead = true
+            end
+        end
+    end
+    for _, group in ipairs(self.groups) do
+        if Native.valid(group) and (group:HasPendingMembers() or group:HasAliveRuntimeMembers()) then
+            return math.max(1, alive)
+        end
+    end
+    return alive
 end
 
 return Battle

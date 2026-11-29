@@ -1,17 +1,16 @@
 local Native = require('Native')
+local NativeInput = require('NativeInput')
+local ShopPage = require('ShopPage')
 local UIArt = require('UIArt')
 local HudUI = require('HudUI')
 local Locale = require('Locale')
 local ShopUI = {}
 ShopUI.__index = ShopUI
 local active_ui
-local page_class_path, page_bridge_error
-local description_class_path, description_serial = nil, 0
-local description_root = '/Game/PBZContent/UI/UINew/HUD/'
-local description_classes = {
-    weapon = description_root .. 'W_UnifiedTextDescription_Weapon.W_UnifiedTextDescription_Weapon_C',
-    item = description_root .. 'W_UnifiedTextDescription.W_UnifiedTextDescription_C',
-}
+local overlay_ui
+local function routed_ui()
+    return overlay_ui or active_ui
+end
 local button_class_path = '/Game/PBZContent/UI/UINew/Common/W_MenuButton_V2_SelectedVersion.W_MenuButton_V2_SelectedVersion_C'
 local action_bar_class = '/Game/PBZContent/UI/Foundation/Widgets/BottomBar/WB_PBZTriggerBoundAction.WB_PBZTriggerBoundAction_C'
 local soul_icon = '/Game/PBZContent/UI/Texture/PauseMenu/T_Dust_V2.T_Dust_V2'
@@ -21,41 +20,48 @@ local english_body_path = '/Game/PBZContent/UI/Fonts/EN_FTThymesEXT_Regular_Body
 local english_button_path = '/Game/PBZContent/UI/Fonts/EN_Chaco-Medium_Font.EN_Chaco-Medium_Font'
 local wallet_users, wallet_decorations = 0, {}
 
--- Match the existing PlayerSavePatch bridge: only strings enter Lua, never
--- FScriptDelegate or FKey tables. Actions are drained by the owning UI tick.
-RegisterHook('/Script/ProjectPBZ.PBZSaveLoadSubsystem:RecordFiredDelegateForTest', function(_, slot)
-    local event, payload = Native.name(slot:get()):match('^PBZRogue%.UI%.([^|]+)|(.*)$')
-    if event == 'Class' then
-        page_class_path = payload
-        page_bridge_error = nil
-        return
-    end
-    if event == 'DescriptionClass' then description_class_path = payload; return end
-    if event == 'Error' then
-        page_bridge_error = payload
-        print('[PBZRogue] Native UI bridge: ' .. payload .. '\n')
-        return
-    end
-    local ui = active_ui
-    if not ui then return end
-    if event == 'DescriptionReady' then ui.description_ready = payload; return end
-    if event == 'Ready' and payload == ui.page_path then
-        ui.native_ready = true
-        return
-    end
-    if not ui.input_active or ui.busy or ui.pending_action then return end
-    local action
-    if event == 'Click' or event == 'Confirm' then
-        local page, button = payload:match('^([^|]+)|(.*)$')
-        if page == ui.page_path then action = ui.actions[button] end
-    elseif event == 'Back' and payload == ui.page_path then
-        action = ui.cancel
-    end
-    if action then
-        ui.input_active = false
-        ui.pending_action = {generation = ui.generation, action = action}
-    end
+local function owns_input(ui)
+    return routed_ui() == ui and Native.valid(ui.page) and ui.page:IsActivated()
+        and Native.same(ui.router:GetActiveWidget(), ui.page)
+end
+
+local function queue_action(ui, event, action)
+    if not action or not ui.input_active or ui.busy or ui.pending_action or not owns_input(ui)
+        or (ui.input_filter and not ui.input_filter(event)) then return end
+    ui.input_active = false
+    ui.pending_action = {generation = ui.generation, action = action}
+end
+
+local function queue_click(ui, widget)
+    if not Native.valid(widget) or not widget:IsInteractionEnabled() then return end
+    local address = widget:GetAddress()
+    if address == ui.back_address then queue_action(ui, 'Back', ui.cancel)
+    else queue_action(ui, 'Click', ui.actions[address]) end
+end
+
+-- The stock Return_Game action owns Escape/gamepad back and the visible hint.
+-- This undisplayed keyboard alias does not consume Slate's Backspace; a
+-- focused editor keeps its own deletion behavior via the page's input filter.
+RegisterKeyBind(Key.BACKSPACE, function()
+    local ui = routed_ui()
+    if not ui or not ui.input_active or not ui.cancel then return end
+    local generation = ui.generation
+    ExecuteInGameThreadWithDelay(0, function()
+        if generation == ui.generation then queue_action(ui, 'Back', ui.cancel) end
+    end)
 end)
+
+local function enable_back(ui, enabled)
+    if not ui.back_button or enabled == ui.back_enabled then return end
+    ShopPage.enable_back(ui.back_button, enabled)
+    ui.back_enabled = enabled
+end
+
+local function detach_input(ui, world_ended)
+    if ui.unwatch then ui.unwatch() end
+    if not world_ended then enable_back(ui, false) end
+    ui.unwatch, ui.back_button, ui.back_address, ui.back_enabled = nil, nil, nil, nil
+end
 
 local function padding(value)
     return {Left = value, Top = value, Right = value, Bottom = value}
@@ -101,16 +107,43 @@ function ShopUI.new(controller, world)
     return self
 end
 
+-- A GM overlay keeps the underlying page's routing alive even when an action
+-- rebuilds that page. It owns a separate native layer, never the shop's tree.
+function ShopUI:claim_overlay()
+    assert(not overlay_ui or overlay_ui == self, 'Another native overlay is open')
+    self.resume_ui, self.resume_focus = active_ui, nil
+    if active_ui then
+        for _, entry in ipairs(active_ui.buttons) do
+            if entry.widget:HasUserFocus(self.controller) or entry.widget:HasUserFocusedDescendants(self.controller) then
+                self.resume_focus = entry.widget
+                break
+            end
+        end
+    end
+    overlay_ui = self
+    self.preserve_pause = true
+end
+
+function ShopUI:release_overlay(world_ended)
+    if overlay_ui ~= self then return end
+    overlay_ui = nil
+    local ui = active_ui
+    if not world_ended and ui and Native.valid(ui.page) then
+        ui.input_active = false
+        local previous = ui == self.resume_ui and self.resume_focus or nil
+        ui.pending_focus = ui.pending_focus or (Native.valid(previous) and previous)
+            or (ui.buttons[1] and ui.buttons[1].widget)
+    end
+    self.resume_ui, self.resume_focus = nil, nil
+end
+
 function ShopUI:preload_shop(model)
     -- Game-thread preparation only: resolve classes/CDOs (including the menu
     -- button's hard-referenced Font) without constructing or activating a page.
     if not self.shop_classes_preloaded then
-        assert(page_class_path, page_bridge_error or 'Native UI input bridge is unavailable; rebuild the native patch')
-        Native.load_class(page_class_path):GetCDO()
+        ShopPage.preload():GetCDO()
+        ShopPage.preload_back():GetCDO()
         Native.load_class(action_bar_class):GetCDO()
-        assert(description_class_path, 'Native item description bridge is unavailable; rebuild the native patch')
-        Native.load_class(description_class_path):GetCDO()
-        for _, path in pairs(description_classes) do Native.load_class(path):GetCDO() end
         self.button_class:GetCDO()
         for _, class in ipairs({'WidgetTree', 'CanvasPanel', 'Overlay', 'SizeBox',
             'ScaleBox', 'Image', 'HorizontalBox', 'VerticalBox', 'TextBlock'}) do
@@ -214,9 +247,9 @@ function ShopUI:button(parent, id, label, enabled, action, font_size)
     end
     self.button_group:AddWidget(button)
     self.buttons[#self.buttons + 1] = {id = id, widget = button}
-    local path = Native.name(Native.cdo('/Script/Engine.Default__KismetSystemLibrary'):GetPathName(button))
-    self.actions[path] = enabled ~= false and action or nil
-    return button, path
+    local address = button:GetAddress()
+    self.actions[address] = enabled ~= false and action or nil
+    return button, address
 end
 
 function ShopUI:wallet(visible)
@@ -250,14 +283,14 @@ function ShopUI:wallet(visible)
 end
 
 function ShopUI:action_bar()
-    -- Same container and footer slot as W_AbilityWidget. PBZActionBar creates
-    -- WB_TriggerBoundButton entries from the active page's visible bindings.
+    self.show_back = true
+end
+
+local function action_bar_host(self)
+    -- Preserve the authored footer inset and use its stock Return_Game button.
     local bar = self.library:Create(self.world, Native.load_class(action_bar_class), self.controller)
-    assert(Native.valid(bar), 'Native ability action bar is unavailable')
-    -- Fill the viewport, then align the native content itself. An auto-sized
-    -- SafeZone can request a viewport-sized box and leave its action row centered.
+    assert(Native.valid(bar), 'Native return action bar is unavailable')
     local footer = self:widget('CanvasPanel')
-    footer:SetVisibility(4) -- SelfHitTestInvisible; native children remain interactive.
     local host_slot = self.tree.RootWidget:AddChildToOverlay(footer)
     host_slot:SetHorizontalAlignment(0)
     host_slot:SetVerticalAlignment(0)
@@ -266,9 +299,7 @@ function ShopUI:action_bar()
     slot:SetOffsets({Left = 30, Top = 0, Right = 100, Bottom = 38})
     local row_host = self:widget('Overlay')
     bar.ActionBarSZ:SetContent(row_host)
-    local row_slot = row_host:AddChildToOverlay(bar.ActionBar)
-    row_slot:SetHorizontalAlignment(3) -- HAlign_Right
-    row_slot:SetVerticalAlignment(3) -- VAlign_Bottom
+    return row_host
 end
 
 function ShopUI:price_label(parent, value, x, y, size)
@@ -295,34 +326,32 @@ end
 function ShopUI:begin_page(title, subtitle, backdrop)
     if self.wallet_visible then self:wallet(false) end
     if not self.captured then
-        self.was_paused = self.gameplay:IsGamePaused(self.world)
+        -- A GM action can hide/rebuild this underlying shop while the modal
+        -- owns pause. Keep our pre-shop state, not the modal's temporary pause.
+        if not overlay_ui or overlay_ui == self or self.was_paused == nil then
+            self.was_paused = self.gameplay:IsGamePaused(self.world)
+        end
         self.captured = true
     end
     self.input_active = false
     self.pending_action, self.pending_focus = nil, nil
-    self.native_ready = false
+    detach_input(self)
     self.generation = (self.generation or 0) + 1
     -- Invalidate routing before deactivation broadcasts or the stack can reuse
     -- the old page. Never mutate the stack from inside a button's broadcast.
     local old_page = self.page
-    self.page, self.page_path = nil, nil
+    self.page = nil
     self.actions, self.buttons, self.nav, self.cancel = {}, {}, nil, nil
     self.offer_views, self.section_reasons = nil, nil
-    self.tooltip, self.hover_view = nil, nil
+    self.show_wallet, self.show_back = nil, nil
+    self.hover_view = nil
     self.entrance, self.entrance_started = nil, nil
     self.button_group:DeselectAll()
     self.button_group:RemoveAll()
     if Native.valid(old_page) then self.extensions:PopContentFromLayer(old_page) end
-    self.gameplay:SetGamePaused(self.world, false)
-    assert(page_class_path, page_bridge_error or 'Native UI input bridge is unavailable; rebuild the native patch')
-    local local_player = self.extensions:GetLocalPlayerFromController(self.controller)
-    self.page = self.extensions:PushContentToLayer_ForPlayer(local_player,
-        {TagName = FName(self.layer or 'UI.Layer.Menu')}, Native.load_class(page_class_path))
-    assert(Native.valid(self.page), 'Cannot open the native mode page')
-    self.page_path = Native.name(Native.cdo('/Script/Engine.Default__KismetSystemLibrary'):GetPathName(self.page))
-    self.tree = self.page.WidgetTree
-    local host = self.tree.RootWidget
-    assert(Native.valid(host) and host:IsA('/Script/UMG.Overlay'), 'Native mode content host is unavailable')
+    if not self.preserve_pause and not overlay_ui then self.gameplay:SetGamePaused(self.world, false) end
+    local host
+    self.page, self.tree, host = ShopPage.push(self.extensions, self.controller, self.layer or 'UI.Layer.Menu')
     host:ClearChildren()
     local layout = Native.cdo('/Script/UMG.Default__WidgetLayoutLibrary')
     local viewport, dpi = layout:GetViewportSize(self.world), layout:GetViewportScale(self.world)
@@ -388,7 +417,7 @@ function ShopUI:finish_page(focus_id)
     local focus
     if self.nav then
         self:apply_grid_navigation()
-    else
+    elseif not self.spatial_navigation then
         local count = #self.buttons
         for index, entry in ipairs(self.buttons) do
             local previous = self.buttons[(index - 2) % count + 1].widget
@@ -402,14 +431,20 @@ function ShopUI:finish_page(focus_id)
     for _, entry in ipairs(self.buttons) do
         if entry.id == focus_id then focus = entry.widget end
     end
-    active_ui = self
     self.input_active = false
     focus = focus or assert(self.buttons[1], 'Mode page requires an action').widget
-    -- Wait for the native delegate bindings and active layer before focus/pause.
+    self.unwatch = NativeInput.watch(self.button_group, function(button) queue_click(self, button) end)
+    if self.cancel then
+        local back = ShopPage.back_button(self.library, self.world, self.controller, self.canvas,
+            self.show_back and action_bar_host(self))
+        self.button_group:AddWidget(back)
+        self.back_button, self.back_address = back, back:GetAddress()
+    end
+    if overlay_ui ~= self then active_ui = self end
     self.pending_focus = focus
 end
 
--- Three offer columns sit above the fixed-service row. The native footer owns
+-- Offer columns sit above the fixed-service row. The native footer owns
 -- return input independently; it is not a fake offer in the navigation grid.
 function ShopUI:apply_grid_navigation()
     local nav = self.nav
@@ -442,17 +477,22 @@ function ShopUI:apply_grid_navigation()
 end
 
 function ShopUI:dispatch_pending()
+    if routed_ui() ~= self then return false end
     local pending = self.pending_action
     if not pending then return false end
     self.pending_action = nil
+    if pending.generation ~= self.generation then return true end
+    if not owns_input(self) then
+        self.input_active = not self.pending_focus
+        return true
+    end
     self:animate_entrance(true)
-    if pending.generation ~= self.generation or not Native.valid(self.page)
-        or not self.page:IsActivated() then return true end
     self.busy = true
     local ok, err = xpcall(pending.action, debug.traceback)
     self.busy = false
-    if pending.generation == self.generation and active_ui == self and Native.valid(self.page)
-        and self.page:IsActivated() and not self.pending_focus then self.input_active = true end
+    if pending.generation == self.generation and owns_input(self) and not self.pending_focus then
+        self.input_active = true
+    end
     if not ok then
         print('[PBZRogue] UI action failed: ' .. tostring(err) .. '\n')
         if self.on_error then self.on_error(err) else self:set_status(Locale.text('操作失败：', 'Action failed: ') .. tostring(err)) end
@@ -462,8 +502,7 @@ end
 
 function ShopUI:animate_entrance(finish)
     if not self.entrance then return end
-    if not finish and (not self.native_ready or not Native.valid(self.page)
-        or not Native.same(self.router:GetActiveWidget(), self.page)) then return end
+    if not finish and not owns_input(self) then return end
     local now = self.gameplay:GetRealTimeSeconds(self.world)
     self.entrance_started = self.entrance_started or now
     local progress = finish and 1 or math.min(1, math.max(0, (now - self.entrance_started) / 0.55))
@@ -483,13 +522,14 @@ function ShopUI:focus_pending()
         self.hud_page:SetVisibility(hidden and 1 or 4)
     end
     local focus = self.pending_focus
-    if active_ui ~= self or not self.native_ready or not Native.valid(self.page) or not Native.valid(focus) then return end
-    if not Native.same(self.router:GetActiveWidget(), self.page) or self.page:IsAnyAnimationPlaying() then return end
-    self.pending_focus = nil
+    if not Native.valid(focus) or not owns_input(self) or self.page:IsAnyAnimationPlaying() then return end
     focus:SetUserFocus(self.controller)
     focus:SetKeyboardFocus()
+    if not (focus:HasUserFocus(self.controller) or focus:HasUserFocusedDescendants(self.controller)) then return end
+    self.pending_focus = nil
+    enable_back(self, not self.input_filter or self.input_filter('Back'))
     self.input_active = true
-    if self.offer_views or self.show_wallet then self:wallet(true) end
+    if self.show_wallet then self:wallet(true) end
     -- CommonUI receives physical input while paused; PlayerController polling
     -- does not. Pause only after the native layer has acquired focus.
     self.gameplay:SetGamePaused(self.world, true)
@@ -497,7 +537,15 @@ end
 
 function ShopUI:set_status(message)
     self.status_text = message or ''
-    if Native.valid(self.status) then self.status:SetText(Native.text(self.status_text)) end
+    if not Native.valid(self.status) then return end
+    -- Current stock description shells do not expose a reflected preview
+    -- initializer for an arbitrary offered level and Soul Tempering state.
+    -- Keep the exact card data and transactions; never fabricate preview stats.
+    local display = self.status_text
+    if display == '' and self.hover_view then
+        display = Locale.text('当前版本无法显示原生装备详情。', 'Native equipment details are unavailable on this build.')
+    end
+    self.status:SetText(Native.text(display))
 end
 
 function ShopUI:buy(offer, target)
@@ -529,8 +577,10 @@ function ShopUI:select_target(offer)
         return
     end
     self:update(model)
-    if self.tooltip then self.tooltip.panel:SetVisibility(1) end
-    self.hover_view = nil
+    if self.hover_view then
+        self.hover_view = nil
+        self:set_status(self.status_text)
+    end
     local target_ui = ShopUI.new(self.controller, self.world)
     -- A layer reuses its active widget of the same class. Use the native modal
     -- layer so the chooser cannot overwrite the still-live shop page.
@@ -576,36 +626,41 @@ function ShopUI:select_target(offer)
     target_ui:finish_page()
 end
 
+local function set_offer_icon(ui, view, path)
+    if view.icon_path == path then return end
+    local texture, bounds = ui.art:icon(path)
+    if bounds then
+        -- Fit the visible artwork, not the large transparent render canvas.
+        local brush = ui.library:MakeBrushFromTexture(texture, bounds[5], bounds[6])
+        local uv = brush.UVRegion
+        uv.min.X, uv.min.Y = bounds[1], bounds[2]
+        uv.max.X, uv.max.Y = bounds[3], bounds[4]
+        uv.bIsValid = true
+        view.image:SetBrush(brush)
+    else
+        view.image:SetBrushFromTexture(texture, true)
+    end
+    view.icon_path = path
+end
+
 function ShopUI:update_offer(view, offer)
     view.offer = offer
-    if self.hover_view == view then self.hover_view = nil end
     local enabled = offer.enabled ~= false and not offer.sold
     view.widget:SetButtonText(Native.text(offer.title))
     view.widget:SetIsInteractionEnabled(enabled)
-    self.actions[view.path] = enabled and view.action or nil
+    self.actions[view.address] = enabled and view.action or nil
     view.service:SetText(Native.text(offer.service or ''))
+    if view.detail then view.detail:SetText(Native.text(offer.detail or '')) end
     view.price:SetText(Native.text(offer.price ~= nil and money(offer.price) or ''))
     view.reason:SetText(Native.text(offer.sold and Locale.text('已售罄', 'Sold out')
         or (not enabled and (offer.reason or Locale.text('暂不可购买', 'Unavailable')) or '')))
-    if view.icon_path ~= offer.icon then
-        local texture, bounds = self.art:icon(offer.icon)
-        if bounds then
-            -- Fit the visible artwork, not the large transparent render canvas.
-            local brush = self.library:MakeBrushFromTexture(texture, bounds[5], bounds[6])
-            local uv = brush.UVRegion
-            uv.min.X, uv.min.Y = bounds[1], bounds[2]
-            uv.max.X, uv.max.Y = bounds[3], bounds[4]
-            uv.bIsValid = true
-            view.image:SetBrush(brush)
-        else
-            view.image:SetBrushFromTexture(texture, true)
-        end
-        view.icon_path = offer.icon
-    end
+    set_offer_icon(self, view, offer.icon)
 end
 
 function ShopUI:offer(parent, offer, width, icon_height)
-    local view = {panel = parent, width = width, icon_height = icon_height}
+    local view = {}
+    local compact = width <= 360 and icon_height <= 90
+    local assist = offer.id:sub(1, 7) == 'assist:'
     view.action = function()
         local current = view.offer
         if current.targets then self:select_target(current) else self:buy(current) end
@@ -624,7 +679,7 @@ function ShopUI:offer(parent, offer, width, icon_height)
     view.image = self:widget('Image')
     view.image:SetVisibility(offer.tooltip and 0 or 3)
     picture:SetContent(view.image)
-    local widget, path = self:button(parent, offer.id, '', true, view.action, 26)
+    local widget, address = self:button(parent, offer.id, '', true, view.action, compact and 24 or 26)
     rect(widget, 12, icon_height, width - 24, 34)
     align_button_label(widget, 2)
     -- The native menu reserves 110 px on each side for its animated ink ends.
@@ -633,15 +688,28 @@ function ShopUI:offer(parent, offer, width, icon_height)
     widget.Image_62:SetDesiredSizeOverride({X = 8, Y = 34})
     widget.Image_105:SetDesiredSizeOverride({X = 8, Y = 34})
     -- SetHideInputAction owns glyph visibility across all native focus transitions.
-    view.widget, view.path = widget, path
+    view.widget, view.address = widget, address
     local service_line = self:widget('ScaleBox')
     service_line:SetStretch(2)
     service_line:SetStretchDirection(1) -- DownOnly: long inherited-slot summaries stay inside their card.
     parent:AddChild(service_line)
     rect(service_line, 8, icon_height + 34, width - 16, 18)
-    view.service = self:text(service_line, '', width < 400 and 19 or 17)
-    view.price = self:price_label(parent, offer.price, width / 2, icon_height + 51, width < 400 and 28 or 24)
-    view.reason = rect(self:text(parent, '', 14), 8, icon_height + 82, width - 16, 16)
+    view.service = self:text(service_line, '', compact and 17 or (width < 400 and 19 or 17))
+    local detail_height = assist and 18 or 0
+    if assist then
+        -- Allies use ordinary body text, never an equipment-description widget.
+        local detail_line = self:widget('ScaleBox')
+        detail_line:SetStretch(2)
+        detail_line:SetStretchDirection(1)
+        parent:AddChild(detail_line)
+        rect(detail_line, 8, icon_height + 52, width - 16, detail_height)
+        view.detail = self:text(detail_line, '', 16)
+        view.detail:SetJustification(1)
+        view.detail:SetAutoWrapText(false)
+    end
+    view.price = self:price_label(parent, offer.price, width / 2, icon_height + 51 + detail_height,
+        compact and 24 or (width < 400 and 28 or 24))
+    view.reason = rect(self:text(parent, '', 14), 8, icon_height + 82 + detail_height, width - 16, 16)
     for _, text in ipairs({view.service, view.price, view.reason}) do
         text:SetJustification(1)
         text:SetAutoWrapText(false)
@@ -656,12 +724,9 @@ function ShopUI:offer(parent, offer, width, icon_height)
 end
 
 -- Native Slate owns hover detection, including DPI/window scaling and occlusion.
--- Place the display-only popup in the same 1600 x 1000 canvas as its source card.
-local function update_tooltip(ui)
-    if not ui.offer_views then return end
+local function update_preview_status(ui)
     local view
-    if ui.input_active and not ui.target_ui and Native.valid(ui.page)
-        and Native.same(ui.router:GetActiveWidget(), ui.page) then
+    if ui.input_active and not ui.target_ui and owns_input(ui) then
         for _, candidate in pairs(ui.offer_views) do
             if candidate.offer.tooltip and candidate.image:IsHovered() then
                 view = candidate
@@ -669,58 +734,9 @@ local function update_tooltip(ui)
             end
         end
     end
-    if not view then
-        if ui.tooltip then ui.tooltip.panel:SetVisibility(1) end
-        ui.hover_view = nil
-        return
-    end
-    local tip = ui.tooltip
-    if not tip then
-        local panel = ui:widget('Border')
-        panel:SetVisibility(3) -- Display-only, including all native descendants.
-        panel:SetBrushColor({R = 0.025, G = 0.025, B = 0.025, A = 0.97})
-        panel:SetPadding(padding(20))
-        ui.canvas:AddChild(panel)
-        panel.Slot:SetZOrder(100)
-        local scale = ui:widget('ScaleBox')
-        scale:SetStretch(2)
-        scale:SetStretchDirection(1)
-        panel:SetContent(scale)
-        tip = {panel = panel, scale = scale}
-        ui.tooltip = tip
-    end
-    if ui.hover_view ~= view then
-        local data = view.offer.tooltip
-        local class_path = description_classes[data.side == 'right' and 'weapon' or 'item']
-        -- Remove the previous native widget so its Destruct cancels async text
-        -- loads and scroll timers; no hidden widget retains an input recipient.
-        tip.scale:ClearChildren()
-        local content = ui.library:Create(ui.world, Native.load_class(class_path), ui.controller)
-        assert(Native.valid(content), 'Cannot create native item description')
-        tip.content = content
-        tip.scale:SetContent(content)
-        tip.panel:SetVisibility(3)
-        content:ForceLayoutPrepass()
-        description_serial = description_serial + 1
-        local token = table.concat({'PBZRogueDesc', data.kind, data.item, data.level,
-            data.soul and '1' or '0', description_serial}, ';')
-        ui.description_ready = nil
-        local bridge = StaticConstructObject(Native.load_class(description_class_path), content, FName(token))
-        local path = Native.name(Native.cdo('/Script/Engine.Default__KismetSystemLibrary'):GetPathName(content))
-        assert(Native.valid(bridge) and ui.description_ready == path,
-            page_bridge_error or 'Native item description did not initialize')
-        content:ForceLayoutPrepass()
-        local desired = content:GetDesiredSize()
-        local height = math.min(800, math.max(160, desired.Y * math.min(1, 380 / math.max(1, desired.X)) + 40))
-        local position = view.panel.Slot:GetPosition()
-        local size = view.image.Brush.ImageSize
-        local scale = math.min((view.width - 80) / size.X, view.icon_height / size.Y)
-        local left = position.X + (view.width - size.X * scale) / 2
-        local top = position.Y + (view.icon_height - size.Y * scale) / 2
-        local x = data.side == 'right' and left + size.X * scale + 16 or left - 436
-        rect(tip.panel, math.max(16, math.min(1164, x)), math.max(16, math.min(984 - height, top)), 420, height)
-        ui.hover_view = view
-    end
+    if view == ui.hover_view then return end
+    ui.hover_view = view
+    ui:set_status(ui.status_text)
 end
 
 function ShopUI:show(model, callbacks)
@@ -731,7 +747,7 @@ end
 
 function ShopUI:update(model, focus_id)
     self.model = model
-    if self.offer_views then
+    if self.section_reasons then
         for index, section in ipairs(model.sections) do
             for _, offer in ipairs(section.offers) do
                 self:update_offer(assert(self.offer_views[offer.id], 'Shop offer changed during refresh'), offer)
@@ -745,6 +761,7 @@ function ShopUI:update(model, focus_id)
         return
     end
     self:begin_page('', '')
+    self.show_wallet = true
     self.offer_views, self.section_reasons = {}, {}
     self.entrance = {}
     self.title_text:SetVisibility(1)
@@ -759,13 +776,15 @@ function ShopUI:update(model, focus_id)
     title:SetBrushFromTexture(self.art:shop_title(), true)
     title_scale:SetContent(title)
     local nav_columns = {}
+    local compact = #model.sections > 3
+    local column_width = compact and 360 or 480
     for column_index, section in ipairs(model.sections) do
-        local x = 80 + (column_index - 1) * 480
+        local x = 80 + (column_index - 1) * column_width
         local heading_scale = self:widget('ScaleBox')
         heading_scale:SetStretch(2)
         heading_scale:SetVisibility(3)
         self.canvas:AddChild(heading_scale)
-        rect(heading_scale, x + 90, 92, 300, 44)
+        rect(heading_scale, x + (column_width - 300) / 2, 92, 300, 44)
         local heading = self:widget('Image')
         heading:SetVisibility(3)
         heading:SetBrushFromTexture(self.art:hud_texture(
@@ -775,13 +794,13 @@ function ShopUI:update(model, focus_id)
         for row_index, offer in ipairs(section.offers) do
             local panel = self:widget('CanvasPanel')
             self.canvas:AddChild(panel)
-            rect(panel, x, 132 + (row_index - 1) * 188, 480, 188)
-            local widget = self:offer(panel, offer, 480, 90)
+            rect(panel, x, 132 + (row_index - 1) * 188, column_width, 188)
+            local widget = self:offer(panel, offer, column_width, compact and 72 or 90)
             column[#column + 1] = widget
         end
         nav_columns[#nav_columns + 1] = column
-        local reason = rect(self:text(self.canvas, section.reason or '', 18),
-            x + 20, 132 + #section.offers * 188, 440, 28)
+        local reason = rect(self:text(self.canvas, section.reason or '', compact and 16 or 18),
+            x + 20, 132 + #section.offers * 188, column_width - 40, compact and 18 or 28)
         reason:SetJustification(1)
         self.section_reasons[#self.section_reasons + 1] = reason
     end
@@ -799,9 +818,75 @@ function ShopUI:update(model, focus_id)
     self.cancel = function() self.callbacks.close() end
     if #nav_columns > 0 and #nav_fixed > 0 then
         self.nav = {columns = nav_columns, fixed = nav_fixed,
-            column_fixed = {1, 2, 4}, fixed_column = {1, 2, 2, 3}}
+            column_fixed = compact and {1, 2, 3, 4} or {1, 2, 4},
+            fixed_column = compact and {1, 2, 3, 4} or {1, 2, 2, 3}}
     end
     self:finish_page(focus_id)
+end
+
+-- Display-only slot models share the shop's native hover descriptions, but only
+-- each column's Select button can dispatch an action.
+function ShopUI:show_loadouts(loadouts, select, quit)
+    assert(#loadouts == 3, 'Starting equipment requires three loadouts')
+    self.status_text = ''
+    self:begin_page(Locale.text('选择初始装备', 'Choose Starting Equipment'),
+        Locale.text('选择一套装备开始修炼；悬停图标查看详情。',
+            'Choose a loadout to begin training. Hover over an icon for details.'))
+    self.offer_views = {}
+    local columns = {}
+    for column_index, loadout in ipairs(loadouts) do
+        local x = 80 + (column_index - 1) * 480
+        rect(self:text(self.canvas, loadout.name, 32), x + 20, 174, 440, 54):SetJustification(1)
+        for row_index, kind in ipairs({'weapons', 'shadow'}) do
+            local y = 280 + (row_index - 1) * 260
+            local heading = kind == 'weapons' and Locale.text('武器', 'Weapons')
+                or Locale.text('影之武装', 'Phantom Edges')
+            rect(self:text(self.canvas, heading, 24), x + 20, y - 40, 440, 32):SetJustification(1)
+            for slot_index = 1, 2 do
+                local entry = loadout[kind][slot_index]
+                local panel = self:widget('CanvasPanel')
+                self.canvas:AddChild(panel)
+                rect(panel, x + (slot_index - 1) * 240, y, 240, 204)
+                local ink = self:widget('Image')
+                ink:SetVisibility(3)
+                ink:SetBrushFromTexture(self.art:hud_texture('shop-icon-ink.png'), true)
+                panel:AddChild(ink)
+                rect(ink, 19, -26, 202, 202)
+                if entry then
+                    local picture = self:widget('ScaleBox')
+                    picture:SetStretch(2)
+                    panel:AddChild(picture)
+                    rect(picture, 40, 0, 160, 150)
+                    local image = self:widget('Image')
+                    image:SetVisibility(entry.tooltip and 0 or 3)
+                    picture:SetContent(image)
+                    local view = {image = image, offer = entry}
+                    set_offer_icon(self, view, entry.icon)
+                    self.offer_views[#self.offer_views + 1] = view
+                    rect(self:text(panel, entry.title, 21, 224), 8, 154, 224, 50):SetJustification(1)
+                else
+                    rect(self:text(panel, Locale.text('空', 'Empty'), 25),
+                        8, 54, 224, 42):SetJustification(1)
+                end
+            end
+        end
+        local id = loadout.id
+        local button = self:button(self.canvas, 'loadout:' .. id, Locale.text('选择', 'Select'),
+            true, function() select(id) end, 28)
+        rect(button, x + 40, 828, 400, 72)
+        align_button_label(button, 2)
+        columns[#columns + 1] = {button}
+    end
+    if quit then
+        local button = self:button(self.canvas, 'quit', Locale.text('退出游戏', 'Quit Game'), true, quit, 23)
+        rect(button, 600, 918, 400, 40)
+        align_button_label(button, 2)
+        self.cancel = quit
+        self.nav = {columns = columns, fixed = {button},
+            column_fixed = {1, 1, 1}, fixed_column = {2}}
+    end
+    self:action_bar()
+    self:finish_page('loadout:' .. loadouts[1].id)
 end
 
 function ShopUI:start_page(note, choices)
@@ -825,8 +910,8 @@ function ShopUI:start_page(note, choices)
             '两波小怪 → 中场休整 → 首领战 → 层末休整，逐层挑战，永无终点。\n\n靠近中央铃铛，可进入商店或人物升级。选择「下一波」才会开战。\n\n从铃铛出战前，回满生命、药品和影之武装点数；两波小怪之间不补给。\n\n每波结束自动存档，退出后可续局。死亡结束本局，重来不继承成长。',
             'Two enemy waves, a rest, a boss fight, then another rest. Climb floor after floor with no end.\n\nVisit the central bell to shop or upgrade your character. Combat starts only when you choose “Next Wave”.\n\nLeaving the bell restores health, medicine and Phantom Edge charges. There is no refill between the two enemy waves.\n\nProgress saves after each wave, so you can quit and resume. Death ends the run; restarting resets all progress.')},
         {title = Locale.text('购买系统', 'The Shop'), body = Locale.text(
-            '击败敌人获得「魂」，用于购买装备与强化。\n\n商店随机提供武器、影之武装、饰品／药品各三项。升级、购买替换与武器铸魂沿用游戏装备系统。\n\n下方固定提供生命上限、攻击力、杀气上限升级，以及榕树之心购买；榕树之心用于人物技能升级。\n\n随机商品购买后售罄，重开商店不会刷新。替换时选择目标栏位，取消不扣魂。',
-            'Defeat enemies to earn Souls for equipment and upgrades.\n\nThe shop offers three random choices each of weapons, Phantom Edges, and accessories or medicine. Equipment upgrades, replacements and weapon Soul Tempering use the game’s equipment system.\n\nFixed services below improve max health, attack and max Sha-Chi, and sell The Banyan’s Heart for character skills.\n\nRandom offers sell out when bought. Reopening does not reroll them. Choose a slot when replacing gear; canceling costs no Souls.')}
+            '击败敌人获得「魂」，用于购买装备、强化和助战。\n\n武器、影之武装、饰品／药品各有三项随机商品，沿用原生升级、替换与铸魂。右侧另有三项助战：招募小怪或首领，跨波次存活直到死亡，休息不回血。\n\n下方可升级生命、攻击、杀气上限，或购买用于人物技能的榕树之心。\n\n随机商品买后售罄，重开商店不刷新。替换装备时选择目标栏位，取消不扣魂。',
+            'Earn Souls from enemies to buy equipment, upgrades and allies.\n\nWeapons, Phantom Edges and accessories/medicine each have three random offers. Three more offers on the right recruit enemies or bosses as allies. They stay across waves until death; resting does not heal them.\n\nFixed services improve health, attack and max Sha-Chi, or sell The Banyan’s Heart for character skills.\n\nBought offers sell out; reopening does not reroll them. Choose a slot when replacing gear. Canceling costs no Souls.')}
     }
     for index, section in ipairs(sections) do
         local x = 100 + (index - 1) * 740
@@ -922,14 +1007,15 @@ function ShopUI:hide(world_ended)
     self.wallet_visible = false
     -- Unpublish every callback/widget before PopContent's lifecycle broadcasts.
     local page = self.page
-    self.input_active, self.native_ready = false, false
+    self.input_active = false
+    detach_input(self, world_ended)
     self.generation = (self.generation or 0) + 1
     self.pending_action, self.pending_focus = nil, nil
-    self.page, self.page_path, self.tree, self.status = nil, nil, nil, nil
+    self.page, self.tree, self.status = nil, nil, nil
     self.buttons, self.actions, self.nav, self.cancel = {}, {}, nil, nil
     self.offer_views, self.section_reasons, self.title_text, self.subtitle_text = nil, nil, nil, nil
-    self.tooltip, self.hover_view = nil, nil
-    self.canvas, self.content, self.show_wallet = nil, nil, nil
+    self.hover_view = nil
+    self.canvas, self.content, self.show_wallet, self.show_back = nil, nil, nil, nil
     self.entrance, self.entrance_started = nil, nil
     if self.target_ui then
         local target_ui = self.target_ui
@@ -940,9 +1026,12 @@ function ShopUI:hide(world_ended)
     if not world_ended then
         if Native.valid(self.button_group) then self.button_group:RemoveAll() end
         if Native.valid(page) then self.extensions:PopContentFromLayer(page) end
-        if self.captured then self.gameplay:SetGamePaused(self.world, self.was_paused) end
+        if self.captured and (not overlay_ui or overlay_ui == self) then
+            self.gameplay:SetGamePaused(self.world, self.was_paused)
+        end
     end
     self.captured = false
+    self:release_overlay(world_ended)
 end
 
 function ShopUI:hud(model)
@@ -981,11 +1070,12 @@ end
 -- Zero delay is once per EngineTick in the pinned loader, including while paused.
 -- Keep visual interpolation off the 250 ms gameplay/save loop; no async Lua.
 LoopInGameThreadWithDelay(0, function()
-    local ui = active_ui
-    if not ui or (not ui.entrance and not ui.offer_views) then return end
+    local ui = routed_ui()
+    if not ui or (not ui.input_filter and not ui.entrance and not ui.offer_views) then return end
     local ok, message = pcall(function()
+        if ui.input_active and ui.input_filter and owns_input(ui) then enable_back(ui, ui.input_filter('Back')) end
         ui:animate_entrance()
-        update_tooltip(ui)
+        if ui.offer_views then update_preview_status(ui) end
     end)
     if not ok then
         ui.entrance, ui.entrance_started = nil, nil

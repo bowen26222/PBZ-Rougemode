@@ -1,41 +1,26 @@
 local Native = require('Native')
-local Json = require('Json')
 local Locale = require('Locale')
 local Fixed = require('FixedUpgrades')
+local Menu = require('GmMenu')
 
--- Browser bridge for the local GM console. The console writes command.json into
--- the active run profile; this module validates it and applies it on the game
--- thread without reinitializing the run, player, inventory or wallet.
+-- The in-game menu is the only GM surface. Every action below still runs through
+-- the same game-thread validation and gameplay transactions.
 local Gm = {}
 
-local sessions = setmetatable({}, {__mode = 'k'})
-local wave_limit, boss_limit, count_limit, floor_limit = 12, 3, 8, 999
+-- The GM menu intentionally has no artificial count caps. The 32-bit
+-- ceilings only keep the native integer arguments valid.
+local wave_limit, boss_limit, count_limit, floor_limit = 2147483647, 2147483647, 2147483647, 999
 local starts = {wave1 = true, wave2 = true, boss = true, shop = true}
 local section_keys = {
     weapons = {'upgrade', 'replace', 'soul'},
     shadow = {'upgrade', 'replace', 'soul'},
-    supplies = {'accessory_replace', 'medicine_replace', 'accessory_upgrade', 'medicine_upgrade'}
+    supplies = {'accessory_replace', 'medicine_replace', 'accessory_upgrade', 'medicine_upgrade'},
+    assists = {'mobs', 'bosses'}
 }
 
-local function read_text(path)
-    local file = io.open(path, 'rb')
-    if not file then return nil end
-    local text = file:read('*a')
-    file:close()
-    return text
-end
-
 local function clean_message(message)
-    -- Native Lua assertions prefix the file/line; the console only needs the text.
+    -- Native Lua assertions prefix the file/line; only the text is useful.
     return (tostring(message):gsub('^.-%.lua:%d+: ', ''))
-end
-
-local function write_text(path, text)
-    local file = io.open(path, 'wb')
-    if not file then return false end
-    local written = file:write(text)
-    file:close()
-    return written ~= nil
 end
 
 local function integer(value, minimum, maximum, label)
@@ -73,16 +58,23 @@ local function resolve(pool, entries, maps, label, maximum)
     return list, summary
 end
 
-local function normalize_shop(shop)
+local function normalize_shop(config, shop)
     assert(type(shop) == 'table' and type(shop.weights) == 'table',
         Locale.text('商店配置缺少 weights', 'The shop configuration is missing weights'))
     local weights = {}
     for section, keys in pairs(section_keys) do
-        local source = assert(shop.weights[section], string.format(Locale.text('商店配置缺少 %s 权重', 'Missing %s shop weights'), section))
+        local source = shop.weights[section]
+        if source == nil and section == 'assists' then source = config.assists.poolWeights end
+        assert(source, string.format(Locale.text('商店配置缺少 %s 权重', 'Missing %s shop weights'), section))
         assert(type(source) == 'table', string.format(Locale.text('%s 商店权重无效', 'Invalid %s shop weights'), section))
         local row = {}
         for _, key in ipairs(keys) do
-            integer(source[key], 0, 100, string.format('%s.%s', section, key))
+            if section == 'assists' then
+                assert(type(source[key]) == 'number' and source[key] >= 0 and source[key] <= 100,
+                    Locale.text('助战池权重需要 0～100 的有限数值', 'Ally pool weights must be finite numbers from 0 to 100'))
+            else
+                integer(source[key], 0, 100, string.format('%s.%s', section, key))
+            end
             row[key] = source[key]
         end
         weights[section] = row
@@ -111,7 +103,7 @@ function Gm.normalize(config, scenario)
         Locale.text('缺少 Boss 配置', 'Boss configuration is missing'))
     local bosses, boss_summary = resolve('bosses', boss.enemies, maps, Locale.text('Boss', 'Boss'), boss_limit)
     local shop
-    if scenario.shop ~= nil then shop = normalize_shop(scenario.shop) end
+    if scenario.shop ~= nil then shop = normalize_shop(config, scenario.shop) end
     return {
         floor = scenario.floor, mobs = waves, boss = bosses, shop = shop,
         summary = {floor = scenario.floor, start = start, mobs = summary, boss = boss_summary,
@@ -158,7 +150,9 @@ end
 local function apply_controls(run, controls)
     assert(control_phases[run.phase] and Native.valid(run.player),
         Locale.text('当前状态不能修改角色', 'Character controls are unavailable in the current state'))
-    assert(not run.saves:is_busy() and not run.equipment.busy,
+    assert(run.equipment and run.equipment.initialized,
+        Locale.text('请先选择初始配装', 'Choose starting equipment first'))
+    assert(not run.saves:is_busy() and not run.equipment.busy and not (run.assists and run.assists.busy),
         Locale.text('正在存档或交易，请稍后重试', 'Saving or trading; try again shortly'))
     assert(type(controls) == 'table' and next(controls) ~= nil,
         Locale.text('缺少角色修改参数', 'Character controls are missing'))
@@ -207,6 +201,7 @@ local function can_replace_equipment(run)
     return control_phases[run.phase] == true and Native.valid(run.player)
         and (Native.health(run.player) or 0) > 0 and run.equipment ~= nil
         and run.equipment.initialized == true and not run.equipment.busy
+        and not (run.assists and run.assists.busy)
         and run.saves ~= nil and not run.saves:is_busy()
 end
 
@@ -232,9 +227,29 @@ local function apply_equipment(run, request)
     return message or Locale.text('指定装备已替换', 'Specified equipment replaced')
 end
 
-local function snapshot(run)
+local function apply_money(run, amount)
+    assert(can_replace_equipment(run),
+        Locale.text('当前不能加钱：请等待角色存活就绪、存档或交易结束', 'Adding money is unavailable; wait for a living player and any save or transaction to finish'))
+    integer(amount, 1, 2000000000, Locale.text('加钱数量', 'Money amount'))
+    local Economy = require('Economy')
+    local balance = Economy.balance(run.player)
+    assert(balance <= 2000000000 - amount,
+        Locale.text('加钱后余额不能超过 2000000000', 'The resulting balance cannot exceed 2000000000'))
+    -- award clamps; use the exact native setter only after overflow rejection.
+    Economy.set_balance(run.player, balance + amount)
+    if run.phase == 'shop' then
+        run.ui:hide()
+        run:show_shop()
+    else
+        run:record()
+    end
+    return string.format(Locale.text('已增加 %d 金钱；余额 %d', 'Added %d money; balance %d'), amount, balance + amount)
+end
+
+function Gm.snapshot(run)
     local data = {schema = 1, updated = os.time(), phase = run.phase, floor = run.floor, wave = run.wave,
         gm = run.gm_scenario}
+    data.canAddMoney = can_replace_equipment(run)
     local player = run.player
     if player and Native.valid(player) then
         local ok, health = pcall(Native.health, player)
@@ -261,62 +276,28 @@ local function snapshot(run)
     return data
 end
 
-local function session(run)
-    local existing = sessions[run]
-    if existing then return existing end
-    local applied, ok, message = 0, true, ''
-    local text = read_text(run.profile .. '/gm/status.json')
-    if text then
-        local decoded, status = pcall(Json.decode, text)
-        if decoded and type(status) == 'table' then
-            if type(status.appliedSeq) == 'number' then applied = status.appliedSeq end
-            if type(status.ok) == 'boolean' then ok = status.ok end
-            if type(status.message) == 'string' then message = status.message end
+function Gm.execute(run, action, payload)
+    local ok, message = pcall(function()
+        if action == 'controls' then
+            apply_controls(run, payload)
+            return Locale.text('角色参数已更新', 'Character controls updated')
+        elseif action == 'equipment' then
+            return apply_equipment(run, payload)
+        elseif action == 'money' then
+            return apply_money(run, payload)
+        elseif action == 'apply' then
+            Menu.close(run)
+            Gm.apply(run, payload)
+            return Locale.text('自定义楼层已加载', 'Custom floor loaded')
         end
-    end
-    existing = {applied = applied, ok = ok, message = message, written = 0}
-    sessions[run] = existing
-    return existing
+        error('Unknown GM command: ' .. tostring(action))
+    end)
+    return ok, ok and message or clean_message(message)
 end
 
 function Gm.tick(run)
     if not run.profile or run.phase == 'menu' then return end
-    if Gm._phase ~= run.phase then
-        Gm._phase = run.phase
-        print(string.format('[PBZRogue] GM bridge active in phase %s\n', tostring(run.phase)))
-    end
-    local state = session(run)
-    local text = read_text(run.profile .. '/gm/command.json')
-    if text then
-        local decoded, command = pcall(Json.decode, text)
-        if decoded and type(command) == 'table' and type(command.seq) == 'number' and command.seq > state.applied then
-            local controls = command.action == 'controls'
-            local applied, message
-            if controls then
-                applied, message = pcall(apply_controls, run, command.controls)
-            elseif command.action == 'equipment' then
-                applied, message = pcall(apply_equipment, run, command.equipment)
-            elseif command.action == nil or command.action == 'apply' then
-                applied, message = pcall(Gm.apply, run, command.scenario)
-            else
-                applied, message = false, 'Unknown GM command: ' .. tostring(command.action)
-            end
-            state.applied = command.seq
-            state.ok = applied
-            state.message = applied and (command.action == 'equipment' and message
-                or (controls and Locale.text('角色参数已更新', 'Character controls updated')
-                    or Locale.text('自定义楼层已加载', 'Custom floor loaded'))) or clean_message(message)
-            print(string.format('[PBZRogue] GM command %d: %s\n', command.seq, state.message))
-            state.written = 0
-        end
-    end
-    local now = os.time()
-    if now ~= state.written then
-        state.written = now
-        local data = snapshot(run)
-        data.appliedSeq, data.ok, data.message = state.applied, state.ok, state.message
-        write_text(run.profile .. '/gm/status.json', Json.encode(data))
-    end
+    Menu.tick(run, Gm)
 end
 
 return Gm

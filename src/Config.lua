@@ -15,7 +15,7 @@ end
 
 function Config.load(directory)
     local result = {}
-    for _, name in ipairs({'run', 'floors', 'enemy_pools', 'items', 'shop', 'economy', 'music'}) do
+    for _, name in ipairs({'run', 'floors', 'enemy_pools', 'items', 'shop', 'economy', 'music', 'assists'}) do
         local path = directory .. '/' .. name .. '.json'
         local file = assert(io.open(path, 'rb'), 'Missing mode configuration: ' .. path)
         local contents = file:read('*a')
@@ -27,6 +27,56 @@ function Config.load(directory)
     integer(result.run.startingMoney, 0, 'starting money')
     assert(result.run.startingMoney <= 2000000000, 'Starting money exceeds the native wallet cap')
     if result.run.seed ~= nil then integer(result.run.seed, 0, 'run seed') end
+    local items = result.items
+    assert(type(items.initial) == 'table' and items.initial.weapons == nil and items.initial.shadow == nil,
+        'Starting weapons and Phantom Edges must be configured in loadouts')
+    assert(type(items.loadouts) == 'table' and #items.loadouts == 3, 'Exactly three starting loadouts are required')
+    local loadout_ids, tiers = {}, {}
+    for _, tier in ipairs(result.economy.tiers) do tiers[tier] = true end
+    for _, loadout in ipairs(items.loadouts) do
+        assert(type(loadout.id) == 'string' and loadout.id:match('^[%w_%-]+$') and not loadout_ids[loadout.id],
+            'Starting loadout IDs must be unique nonempty identifiers')
+        loadout_ids[loadout.id] = true
+        for _, key in ipairs({'name', 'nameEn'}) do
+            assert(type(loadout[key]) == 'string' and loadout[key]:match('%S'), 'Starting loadout requires ' .. key)
+        end
+        for _, kind in ipairs({'weapons', 'shadow'}) do
+            local slots, allowed, seen, configured = loadout[kind], {}, {}, false
+            assert(type(slots) == 'table' and #slots == 2, 'Starting loadout requires two ' .. kind .. ' slots')
+            for _, id in ipairs(items.pools[kind]) do allowed[id] = true end
+            for _, entry in ipairs(slots) do
+                if entry ~= false then
+                    configured = true
+                    assert(type(entry) == 'table', 'Invalid starting ' .. kind .. ' entry')
+                    integer(entry.level, 1, 'starting equipment level')
+                    assert(entry.level < math.huge, 'Starting equipment level must be finite')
+                    if entry.randomTiers ~= nil then
+                        assert(kind == 'weapons', 'Random starting tiers are only supported for weapons')
+                        assert(entry.id == nil, 'Random starting equipment must not define an id')
+                        assert(type(entry.randomTiers) == 'table' and #entry.randomTiers > 0,
+                            'Random starting tiers must be a non-empty array')
+                        local wanted, found = {}, false
+                        for _, tier in ipairs(entry.randomTiers) do
+                            assert(tiers[tier] and not wanted[tier],
+                                'Invalid or duplicate random starting tier: ' .. tostring(tier))
+                            wanted[tier] = true
+                        end
+                        local weapon_data = result.economy.items and result.economy.items.weapons or {}
+                        for _, id in ipairs(items.pools.weapons) do
+                            local data = weapon_data[id]
+                            if data and wanted[data.tier] and (data.weight or 0) > 0 then found = true end
+                        end
+                        assert(found, 'Random starting weapon has no candidate in the configured tiers')
+                    else
+                        assert(allowed[entry.id] and not seen[entry.id],
+                            'Invalid or duplicate starting ' .. kind .. ' item')
+                        seen[entry.id] = true
+                    end
+                end
+            end
+            assert(kind ~= 'weapons' or configured, 'A starting loadout requires at least one weapon')
+        end
+    end
     local floors = result.floors
     assert(#floors.waves == 3 and floors.waves[1].pool == 'mobs' and floors.waves[2].pool == 'mobs'
         and floors.waves[3].pool == 'bosses', 'Each floor must contain two mob waves followed by one boss wave')
@@ -225,6 +275,32 @@ function Config.load(directory)
     -- Only bosses with an original dedicated encounter track need an entry.
     -- Missing entries use the same random battle pool as ordinary enemies.
     for _, value in pairs(music.bosses) do track(value) end
+    local assists = result.assists
+    assert(assists.schema == 1 and type(assists.poolWeights) == 'table' and type(assists.entries) == 'table',
+        'Invalid assist configuration')
+    local enabled, candidates = {}, 0
+    for _, pool in ipairs({'mobs', 'bosses'}) do
+        local weight = assists.poolWeights[pool]
+        finite(weight, 'assist pool weight')
+        assert(weight >= 0, 'Assist pool weight must be nonnegative')
+        for _, enemy in ipairs(result.enemy_pools[pool]) do
+            assert(not enabled[enemy.id], 'Duplicate assist catalog ID: ' .. enemy.id)
+            enabled[enemy.id] = true
+            if enemy.enabled ~= false then
+                local entry = assists.entries[enemy.id]
+                assert(type(entry) == 'table' and entry.pool == pool, 'Missing assist entry: ' .. enemy.id)
+                integer(entry.price, 0, 'assist price ' .. enemy.id)
+                assert(entry.price <= 2000000000, 'Assist price exceeds wallet cap')
+                finite(entry.weight, 'assist weight ' .. enemy.id)
+                assert(entry.weight >= 0, 'Assist weight must be nonnegative')
+                assert(type(entry.icon) == 'string' and entry.icon:match('^/Game/[%w_/]+%.[%w_]+$'),
+                    'Missing native assist portrait: ' .. enemy.id)
+                if weight > 0 and entry.weight > 0 and enemy.firstFloor <= 1 then candidates = candidates + 1 end
+            end
+        end
+    end
+    for id in pairs(assists.entries) do assert(enabled[id], 'Unknown assist encounter: ' .. id) end
+    assert(candidates >= 3, 'Assist configuration requires three opening-shop candidates')
     return result
 end
 
